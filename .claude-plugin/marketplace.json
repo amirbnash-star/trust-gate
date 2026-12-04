@@ -1,0 +1,11 @@
+{
+  "name": "trust-gate-local",
+  "owner": { "name": "Amir" },
+  "plugins": [
+    {
+      "name": "trust-gate",
+      "source": "./plugin",
+      "description": "Scores cited AI answers with Trust Ledger's Bayesian method (PubMed check + independent reviewer runs) and sends low-value answers back for revision with more credible sources."
+    }
+  ]
+}

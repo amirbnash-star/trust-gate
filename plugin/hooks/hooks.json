@@ -1,0 +1,16 @@
+{
+  "description": "Trust Gate: score answers that cite sources, and send weak ones back for revision",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trust-gate.mjs\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 {
-  "name": "trust-gate-local",
-  "owner": { "name": "Amir" },
+  "name": "trust-gate",
+  "owner": { "name": "amirbnash-star" },
   "plugins": [
     {
       "name": "trust-gate",

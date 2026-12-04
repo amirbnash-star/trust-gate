@@ -1,0 +1,2 @@
+plugin/dist/** linguist-generated=true
+src/vendor/** linguist-vendored=true

@@ -34032,7 +34032,7 @@ var init_sdk = __esm({
 // src/main.ts
 import { join as join4 } from "node:path";
 
-// ../../Downloads/trust-ledger/src/core/hash.ts
+// src/vendor/trust-ledger/core/hash.ts
 var K = [];
 var H0 = [];
 (() => {
@@ -34101,7 +34101,7 @@ function canon(v) {
 }
 var hashOf = (v) => sha256(canon(v));
 
-// ../../Downloads/trust-ledger/src/core/score-constants.ts
+// src/vendor/trust-ledger/core/score-constants.ts
 var DOC_METHOD = "doc-v1";
 var SOURCE_WEIGHT = {
   "systematic-review": 0.95,
@@ -34125,7 +34125,7 @@ function checkMultiplier(chk) {
   return UNVERIFIED;
 }
 
-// ../../Downloads/trust-ledger/src/server/util/limit.ts
+// src/vendor/trust-ledger/server/util/limit.ts
 async function mapLimit(items, limit2, fn) {
   const out = new Array(items.length);
   let i = 0;
@@ -34150,7 +34150,7 @@ function rateLimiter(perSecond, now = Date.now, sleep2 = (ms) => new Promise((r)
 }
 var delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/util.js
+// node_modules/fast-xml-parser/src/util.js
 var nameStartChar = ":A-Za-z_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD";
 var nameChar = nameStartChar + "\\-.\\d\\u00B7\\u0300-\\u036F\\u203F-\\u2040";
 var nameRegexp = "[" + nameStartChar + "][" + nameChar + "]*";
@@ -34191,7 +34191,7 @@ var DANGEROUS_PROPERTY_NAMES = [
 ];
 var criticalProperties = ["__proto__", "constructor", "prototype"];
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/validator.js
+// node_modules/fast-xml-parser/src/validator.js
 var defaultOptions = {
   allowBooleanAttributes: false,
   //A tag can have attributes without any value
@@ -34543,7 +34543,7 @@ function getPositionFromMatch(match) {
   return match.startIndex + match[1].length;
 }
 
-// ../../Downloads/trust-ledger/node_modules/@nodable/entities/src/entities.js
+// node_modules/@nodable/entities/src/entities.js
 var CURRENCY = {
   cent: "\xA2",
   pound: "\xA3",
@@ -34591,7 +34591,7 @@ var COMMON_HTML = {
   frac34: "\xBE"
 };
 
-// ../../Downloads/trust-ledger/node_modules/@nodable/entities/src/EntityDecoder.js
+// node_modules/@nodable/entities/src/EntityDecoder.js
 var ENTITY_ACTION = Object.freeze({
   /** Resolve and expand the entity normally. */
   ALLOW: "allow",
@@ -35035,7 +35035,7 @@ var EntityDecoder = class {
   }
 };
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js
+// node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js
 var defaultOnDangerousProperty = (name) => {
   if (DANGEROUS_PROPERTY_NAMES.includes(name)) {
     return "__" + name;
@@ -35170,7 +35170,7 @@ var buildOptions = function(options) {
   return built;
 };
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/xmlparser/xmlNode.js
+// node_modules/fast-xml-parser/src/xmlparser/xmlNode.js
 var METADATA_SYMBOL;
 if (typeof Symbol !== "function") {
   METADATA_SYMBOL = "@@xmlMetadata";
@@ -35213,11 +35213,12 @@ var XmlNode = class {
   }
 };
 
-// ../../Downloads/trust-ledger/node_modules/xml-naming/src/index.js
+// node_modules/xml-naming/src/index.js
 var nameStartChar10 = ":A-Za-z_\xC0-\xD6\xD8-\xF6\xF8-\u02FF\u0370-\u037D\u037F-\u0486\u0488-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD";
 var nameChar10 = nameStartChar10 + "\\-\\.\\d\xB7\u0300-\u036F\u203F-\u2040";
 var nameStartChar11 = ":A-Za-z_\xC0-\u02FF\u0370-\u037D\u037F-\u0486\u0488-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}";
 var nameChar11 = nameStartChar11 + "\\-\\.\\d\xB7\u0300-\u036F\u0487\u203F-\u2040";
+var XML_WS = "\\x20\\x09\\x0D\\x0A";
 var buildRegexes = (startChar, char, flags = "") => {
   const ncStart = startChar.replace(":", "");
   const ncChar = char.replace(":", "");
@@ -35227,7 +35228,7 @@ var buildRegexes = (startChar, char, flags = "") => {
     ncName: new RegExp(`^${ncNamePat}$`, flags),
     qName: new RegExp(`^${ncNamePat}(?::${ncNamePat})?$`, flags),
     nmToken: new RegExp(`^[${char}]+$`, flags),
-    nmTokens: new RegExp(`^[${char}]+(?:\\s+[${char}]+)*$`, flags)
+    nmTokens: new RegExp(`^[${char}]+(?:[${XML_WS}]+[${char}]+)*$`, flags)
   };
 };
 var regexes10 = buildRegexes(nameStartChar10, nameChar10);
@@ -35239,9 +35240,9 @@ var getRegexes = (xmlVersion = "1.0", asciiOnly = false) => {
   if (asciiOnly) return regexesAscii;
   return xmlVersion === "1.1" ? regexes11 : regexes10;
 };
-var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => getRegexes(xmlVersion, asciiOnly).qName.test(str);
+var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => typeof str === "string" && getRegexes(xmlVersion, asciiOnly).qName.test(str);
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
+// node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
 var DocTypeReader = class {
   constructor(options, xmlVersion) {
     this.suppressValidationErr = !options;
@@ -35532,7 +35533,7 @@ function validateEntityName2(name, xmlVersion) {
     throw new Error(`Invalid entity name ${name}`);
 }
 
-// ../../Downloads/trust-ledger/node_modules/anynum/digitTable.js
+// node_modules/anynum/digitTable.js
 var SCRIPT_ZEROS = [
   // Basic Latin (ASCII) — included for completeness / pass-through
   48,
@@ -35682,7 +35683,7 @@ for (const zero of SCRIPT_ZEROS) {
   }
 }
 
-// ../../Downloads/trust-ledger/node_modules/anynum/anynum.js
+// node_modules/anynum/anynum.js
 var CHAR_0 = 48;
 var CHAR_9 = 57;
 var CHAR_MINUS = 45;
@@ -35760,7 +35761,7 @@ function anynum(str) {
 }
 var anynum_default = anynum;
 
-// ../../Downloads/trust-ledger/node_modules/strnum/strnum.js
+// node_modules/strnum/strnum.js
 var hexRegex = /^[-+]?0x[a-fA-F0-9]+$/;
 var binRegex = /^0b[01]+$/;
 var octRegex = /^0o[0-7]+$/;
@@ -35899,7 +35900,7 @@ function handleInfinity(str, num2, options) {
   }
 }
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/ignoreAttributes.js
+// node_modules/fast-xml-parser/src/ignoreAttributes.js
 function getIgnoreAttributesFn(ignoreAttributes) {
   if (typeof ignoreAttributes === "function") {
     return ignoreAttributes;
@@ -35919,7 +35920,7 @@ function getIgnoreAttributesFn(ignoreAttributes) {
   return () => false;
 }
 
-// ../../Downloads/trust-ledger/node_modules/path-expression-matcher/src/Expression.js
+// node_modules/path-expression-matcher/src/Expression.js
 var Expression = class {
   /**
    * Create a new Expression
@@ -36082,7 +36083,7 @@ var Expression = class {
   }
 };
 
-// ../../Downloads/trust-ledger/node_modules/path-expression-matcher/src/ExpressionSet.js
+// node_modules/path-expression-matcher/src/ExpressionSet.js
 var ExpressionSet = class {
   constructor() {
     this._byDepthAndTag = /* @__PURE__ */ new Map();
@@ -36251,7 +36252,7 @@ var ExpressionSet = class {
   }
 };
 
-// ../../Downloads/trust-ledger/node_modules/path-expression-matcher/src/Matcher.js
+// node_modules/path-expression-matcher/src/Matcher.js
 var MatcherView = class {
   /**
    * @param {Matcher} matcher - The parent Matcher instance to read from.
@@ -36768,7 +36769,7 @@ var Matcher = class {
   }
 };
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/html.js
+// node_modules/is-unsafe/src/contexts/html.js
 var HTML_PATTERNS = [
   {
     id: "html-script-open",
@@ -36861,7 +36862,7 @@ var HTML_PATTERNS = [
 ];
 var html_default = HTML_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/xml.js
+// node_modules/is-unsafe/src/contexts/xml.js
 var XML_PATTERNS = [
   {
     id: "xml-cdata-injection",
@@ -36929,7 +36930,7 @@ var XML_PATTERNS = [
 ];
 var xml_default = XML_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/svg.js
+// node_modules/is-unsafe/src/contexts/svg.js
 var SVG_PATTERNS = [
   {
     id: "svg-script-element",
@@ -37001,7 +37002,7 @@ var SVG_PATTERNS = [
 ];
 var svg_default = SVG_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/sql.js
+// node_modules/is-unsafe/src/contexts/sql.js
 var SQL_PATTERNS = [
   {
     id: "sql-block-comment-open",
@@ -37083,7 +37084,7 @@ var SQL_PATTERNS = [
 ];
 var sql_default = SQL_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/shell.js
+// node_modules/is-unsafe/src/contexts/shell.js
 var SHELL_PATTERNS = [
   {
     id: "shell-path-traversal-unix",
@@ -37181,7 +37182,7 @@ var SHELL_PATTERNS = [
 ];
 var shell_default = SHELL_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/redos.js
+// node_modules/is-unsafe/src/contexts/redos.js
 var REDOS_PATTERNS = [
   {
     id: "redos-nested-quantifier-plus",
@@ -37230,7 +37231,7 @@ var REDOS_PATTERNS = [
 ];
 var redos_default = REDOS_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/nosql.js
+// node_modules/is-unsafe/src/contexts/nosql.js
 var sep = `["'\\s]*:`;
 var NOSQL_PATTERNS = [
   // ─── MongoDB $ operator injection ────────────────────────────────────────
@@ -37320,7 +37321,7 @@ var NOSQL_PATTERNS = [
 ];
 var nosql_default = NOSQL_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/log.js
+// node_modules/is-unsafe/src/contexts/log.js
 var LOG_PATTERNS = [
   // ─── CRLF / newline injection ─────────────────────────────────────────────
   {
@@ -37394,7 +37395,7 @@ var LOG_PATTERNS = [
 ];
 var log_default = LOG_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/contexts/sql-strict.js
+// node_modules/is-unsafe/src/contexts/sql-strict.js
 var SQL_STRICT_EXTRA = [
   {
     id: "sql-line-comment",
@@ -37415,7 +37416,7 @@ var SQL_STRICT_EXTRA = [
 var SQL_STRICT_PATTERNS = [...sql_default, ...SQL_STRICT_EXTRA];
 var sql_strict_default = SQL_STRICT_PATTERNS;
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/util/decode-entities.js
+// node_modules/is-unsafe/src/util/decode-entities.js
 var NAMED = Object.freeze({
   colon: ":",
   Tab: "	",
@@ -37434,7 +37435,7 @@ function decodeEntities(input) {
   });
 }
 
-// ../../Downloads/trust-ledger/node_modules/is-unsafe/src/index.js
+// node_modules/is-unsafe/src/index.js
 html_default.label = "HTML";
 xml_default.label = "XML";
 svg_default.label = "SVG";
@@ -37517,7 +37518,7 @@ function isUnsafe(value, context2) {
   return false;
 }
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js
+// node_modules/fast-xml-parser/src/xmlparser/OrderedObjParser.js
 function extractRawAttributes(prefixedAttrs, options) {
   if (!prefixedAttrs) return {};
   const attrs = options.attributesGroupName ? prefixedAttrs[options.attributesGroupName] : prefixedAttrs;
@@ -38156,7 +38157,7 @@ function sanitizeName(name, options) {
   return name;
 }
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/xmlparser/node2json.js
+// node_modules/fast-xml-parser/src/xmlparser/node2json.js
 var METADATA_SYMBOL2 = XmlNode.getMetaDataSymbol();
 function stripAttributePrefix(attrs, prefix) {
   if (!attrs || typeof attrs !== "object") return {};
@@ -38268,7 +38269,7 @@ function isLeafTag(obj2, options) {
   return false;
 }
 
-// ../../Downloads/trust-ledger/node_modules/fast-xml-parser/src/xmlparser/XMLParser.js
+// node_modules/fast-xml-parser/src/xmlparser/XMLParser.js
 var XMLParser = class {
   constructor(options) {
     this.externalEntities = {};
@@ -38332,7 +38333,7 @@ var XMLParser = class {
   }
 };
 
-// ../../Downloads/trust-ledger/src/server/pubmed/parse-xml.ts
+// src/vendor/trust-ledger/server/pubmed/parse-xml.ts
 var parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@",
@@ -38396,7 +38397,7 @@ function parseEfetchXml(xml) {
   });
 }
 
-// ../../Downloads/trust-ledger/src/server/pubmed/eutils.ts
+// src/vendor/trust-ledger/server/pubmed/eutils.ts
 var BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
 var TOOL = "trust-ledger";
 var PubMedError = class extends Error {
@@ -38579,7 +38580,7 @@ var DEFAULTS = {
   effort: "low",
   maxClaims: 12,
   suggestions: 3,
-  envFile: join2(homedir(), "Downloads/trust-ledger/.env")
+  envFile: ""
 };
 function parseEnvFile(text) {
   const out = {};
@@ -38609,7 +38610,7 @@ function loadConfig(env = process.env, path4 = CONFIG_PATH) {
   const pick = (k) => env["TRUST_GATE_" + k.replace(/[A-Z]/g, (c) => "_" + c).toUpperCase()] ?? file2[k];
   const envFile = String(pick("envFile") ?? DEFAULTS.envFile).replace(/^~(?=\/)/, homedir());
   let fromFile = {};
-  if (existsSync(envFile)) {
+  if (envFile && existsSync(envFile)) {
     try {
       fromFile = parseEnvFile(readFileSync(envFile, "utf8"));
     } catch {
@@ -38642,7 +38643,7 @@ function loadConfig(env = process.env, path4 = CONFIG_PATH) {
   };
 }
 
-// ../../Downloads/trust-ledger/src/core/normalise.ts
+// src/vendor/trust-ledger/core/normalise.ts
 function normType(t) {
   const s = String(t || "").toLowerCase();
   if (/system|meta-?anal/.test(s)) return "systematic-review";
@@ -38675,7 +38676,7 @@ function cleanDoi(d) {
 }
 var sum = (a) => a.reduce((x, y) => x + y, 0);
 
-// ../../Downloads/trust-ledger/src/core/pubmed-match.ts
+// src/vendor/trust-ledger/core/pubmed-match.ts
 var TSTOP = {
   the: 1,
   and: 1,
@@ -38833,7 +38834,7 @@ async function suggestSources(claim, pubmed, n) {
   }).sort((a, b) => b.weight - a.weight || Number(b.year || 0) - Number(a.year || 0)).slice(0, n);
 }
 
-// ../../Downloads/trust-ledger/src/core/split-document.ts
+// src/vendor/trust-ledger/core/split-document.ts
 var CHUNK = 9e3;
 var MAX_BODY = 45e3;
 var MAX_REFS = 2e4;
@@ -39013,7 +39014,7 @@ function verifyLedger(entries) {
 // src/pipeline.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 
-// ../../Downloads/trust-ledger/src/core/beta.ts
+// src/vendor/trust-ledger/core/beta.ts
 var LANCZOS = [
   0.9999999999998099,
   676.5203681218851,
@@ -39078,7 +39079,7 @@ function betaQuantile(p, a, b) {
   return (lo + hi) / 2;
 }
 
-// ../../Downloads/trust-ledger/src/core/score-question.ts
+// src/vendor/trust-ledger/core/score-question.ts
 function latestChecks(an) {
   return an.checks && an.checks.length ? an.checks[an.checks.length - 1].checks || {} : null;
 }
@@ -39086,7 +39087,7 @@ function tierOf(contested, mean, lo) {
   return contested && mean < 0.6 ? "contested" : lo >= TIERS.strong ? "strong" : lo >= TIERS.moderate ? "moderate" : "thin";
 }
 
-// ../../Downloads/trust-ledger/src/core/score-document.ts
+// src/vendor/trust-ledger/core/score-document.ts
 var VERDICT = {
   supported: [1, 0],
   partly: [0.5, 0.5],
@@ -39182,7 +39183,7 @@ function scoreDocument(an) {
   return { N, claims, counts, cites, agreement };
 }
 
-// ../../Downloads/trust-ledger/src/server/pubmed/check.ts
+// src/vendor/trust-ledger/server/pubmed/check.ts
 var NOT_CHECKABLE = "PubMed only indexes biomedical and life-science journal articles.";
 async function checkItems(srcs, pubmed, onStep) {
   const checks = {};
@@ -39518,7 +39519,7 @@ async function runGate(input, cfg, services = makeServices, timeoutMs = 27e4) {
   const ledgerPath = join4(cfg.dataDir, "ledger.jsonl");
   const answerHash = sha256(text);
   if (cfg.backend === "api" && !cfg.apiKey) {
-    return { systemMessage: `Trust Gate: this answer cites sources but could not be scored, because backend is "api" and no ANTHROPIC_API_KEY was found (looked in the environment and ${cfg.envFile}). Set "envFile" in ${CONFIG_PATH}, or set "backend" to "auto".` };
+    return { systemMessage: `Trust Gate: this answer cites sources but could not be scored, because backend is "api" and no ANTHROPIC_API_KEY was found (looked in the environment${cfg.envFile ? " and " + cfg.envFile : ""}). Set "envFile" in ${CONFIG_PATH}, or set "backend" to "auto".` };
   }
   const attempt = getBlocks(cfg.dataDir, session, turnKey);
   try {

@@ -1,4 +1,4 @@
-/* Prompts and normalisers for document mode, ported from Trust Ledger's reference/prototype-app.js
+/* Prompts and normalisers for document mode, ported from Trust Ledger's prototype
  * (refsPrompt, claimsPrompt, reviewPrompt and their normalisers). The answer Claude wrote is treated as
  * the document. inlineRefsPrompt is new: chat answers often cite inline with no reference list. */
 import { cleanDoi, normSupport, normType, normVerdict } from '@/core/normalise';

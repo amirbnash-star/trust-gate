@@ -1,5 +1,5 @@
 /* Settings. Read from ~/.config/trust-gate/config.json, then TRUST_GATE_* environment variables.
- * The API key and NCBI details come from the environment or from `envFile` (Trust Ledger's .env by default),
+ * The API key and NCBI details come from the environment or from an optional `envFile` (any .env file),
  * so the key is never copied into this plugin's own files. */
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -42,7 +42,7 @@ const DEFAULTS = {
   effort: 'low' as Config['effort'],
   maxClaims: 12,
   suggestions: 3,
-  envFile: join(homedir(), 'Downloads/trust-ledger/.env'),
+  envFile: '',
 };
 
 /** Minimal .env reader: KEY=value, optional quotes, # comments. */
@@ -74,7 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, path = CONFIG_P
 
   const envFile = String(pick('envFile') ?? DEFAULTS.envFile).replace(/^~(?=\/)/, homedir());
   let fromFile: Record<string, string> = {};
-  if (existsSync(envFile)) {
+  if (envFile && existsSync(envFile)) {
     try { fromFile = parseEnvFile(readFileSync(envFile, 'utf8')); } catch { /* unreadable */ }
   }
   const secret = (k: string) => {

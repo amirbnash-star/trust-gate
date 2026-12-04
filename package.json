@@ -2,12 +2,14 @@
   "name": "trust-gate",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Claude Code plugin: scores cited AI answers with Trust Ledger's Bayesian method and sends weak ones back for revision.",
   "scripts": {
     "build": "node build.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync:trust-ledger": "node scripts/sync-trust-ledger.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.11.0",

@@ -69,7 +69,7 @@ export async function runGate(
   const answerHash = sha256(text);
 
   if (cfg.backend === 'api' && !cfg.apiKey) {
-    return { systemMessage: `Trust Gate: this answer cites sources but could not be scored, because backend is "api" and no ANTHROPIC_API_KEY was found (looked in the environment and ${cfg.envFile}). Set "envFile" in ${CONFIG_PATH}, or set "backend" to "auto".` };
+    return { systemMessage: `Trust Gate: this answer cites sources but could not be scored, because backend is "api" and no ANTHROPIC_API_KEY was found (looked in the environment${cfg.envFile ? ' and ' + cfg.envFile : ''}). Set "envFile" in ${CONFIG_PATH}, or set "backend" to "auto".` };
   }
 
   const attempt = getBlocks(cfg.dataDir, session, turnKey);

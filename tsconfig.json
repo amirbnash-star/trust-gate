@@ -9,7 +9,7 @@
     "noEmit": true,
     "types": ["node"],
     "baseUrl": ".",
-    "paths": { "@/*": ["../../Downloads/trust-ledger/src/*"] }
+    "paths": { "@/*": ["src/vendor/trust-ledger/*"] }
   },
   "include": ["src", "tests"]
 }

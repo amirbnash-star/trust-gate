@@ -1,8 +1,7 @@
 import { defineConfig } from 'vitest/config';
-// @ts-expect-error plain .mjs helper
-import { tlSrc } from './paths.mjs';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
-  resolve: { alias: { '@': tlSrc } },
+  resolve: { alias: { '@': fileURLToPath(new URL('./src/vendor/trust-ledger', import.meta.url)) } },
   test: { include: ['tests/**/*.test.ts'] },
 });

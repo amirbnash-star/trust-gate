@@ -2,7 +2,9 @@
   "name": "trust-gate",
   "version": "0.1.0",
   "description": "Scores cited AI answers with Trust Ledger's Bayesian method (PubMed check + independent reviewer runs) and sends low-value answers back for revision with more credible sources.",
-  "author": { "name": "Amir" },
-  "license": "UNLICENSED",
+  "author": { "name": "amirbnash-star", "url": "https://github.com/amirbnash-star" },
+  "homepage": "https://github.com/amirbnash-star/trust-gate",
+  "repository": "https://github.com/amirbnash-star/trust-gate",
+  "license": "MIT",
   "keywords": ["citations", "evidence", "bayesian", "pubmed", "trust-ledger"]
 }

@@ -15,6 +15,7 @@ import { detectCitations } from './detect';
 import { revisionPrompt, scoreCard, summarise, CITE_LABEL } from './gate';
 import { appendLedger, readLedger, verifyLedger } from './ledger';
 import { analyseAnswer } from './pipeline';
+import { createRegistry, type RegistryClient } from './registry';
 import { getBlocks, setBlocks } from './state';
 import { readTurnFile } from './transcript';
 
@@ -34,6 +35,7 @@ export interface HookOutput {
 export interface Services {
   asker: Asker;
   pubmed: PubMedClient;
+  registry: RegistryClient;
 }
 
 const useApi = (cfg: Config) => cfg.backend === 'api' || (cfg.backend === 'auto' && !!cfg.apiKey);
@@ -42,6 +44,7 @@ export function makeServices(cfg: Config): Services {
   return {
     asker: useApi(cfg) ? createAsker(cfg.apiKey, cfg.model, cfg.effort) : createCliAsker(cfg.model, cfg.claudeBin),
     pubmed: createEutils({ email: cfg.ncbiEmail || undefined, apiKey: cfg.ncbiApiKey || undefined }),
+    registry: createRegistry(),
   };
 }
 

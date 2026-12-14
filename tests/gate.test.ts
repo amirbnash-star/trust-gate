@@ -9,6 +9,7 @@ import { loadConfig, parseEnvFile, type Config } from '../src/config';
 import { detectCitations } from '../src/detect';
 import { readLedger, verifyLedger } from '../src/ledger';
 import type { runGate as RunGate } from '../src/main';
+import type { RegistryClient, RegistryRecord } from '../src/registry';
 import { readTurn } from '../src/transcript';
 
 let runGate: typeof RunGate;
@@ -46,6 +47,11 @@ function fakePubmed(): PubMedClient & { searches: string[] } {
     },
   };
 }
+
+/** Registries that hold only `rec`, or nothing. */
+const fakeRegistry = (rec: RegistryRecord | null = null): RegistryClient => ({
+  byDoi: async () => rec, searchCrossref: async () => [], searchDatacite: async () => [], doiExists: async () => false,
+});
 
 /** Reviewers back d1 and d2 and contradict d3 ("cures influenza"). */
 function fakeAsker(verdictFor: (id: string) => [string, string] = (id) => (id === 'd3' ? ['contradicted', 'no'] : ['supported', 'yes'])): Asker {
@@ -123,13 +129,13 @@ describe('readTurn', () => {
 describe('runGate', () => {
   it('stays silent when the answer cites nothing', async () => {
     const { cfg, transcript } = setup('Here is the refactor you asked for.');
-    expect(await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(), pubmed: fakePubmed() }))).toBeNull();
+    expect(await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(), pubmed: fakePubmed(), registry: fakeRegistry() }))).toBeNull();
   });
 
   it('blocks an answer with a made-up, contradicted claim and suggests stronger sources', async () => {
     const { cfg, transcript } = setup(ANSWER);
     const pubmed = fakePubmed();
-    const out = await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(), pubmed }));
+    const out = await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(), pubmed, registry: fakeRegistry() }));
     expect(out?.decision).toBe('block');
     expect(out?.reason).toContain('Vitamin D cures influenza outright');
     expect(out?.reason).toContain('Reference not found');
@@ -143,9 +149,17 @@ describe('runGate', () => {
     expect(led[0]!.claims.find((c) => c.statement.includes('modestly'))!.cite).toBe('proper');
   });
 
+  it('passes a well-supported claim whose source is real but not on PubMed', async () => {
+    const { cfg, transcript } = setup(ANSWER);
+    const registry = fakeRegistry({ doi: '10.9999/fake.123', title: 'Vitamin D cures influenza in all adults', authors: ['Fakename'], year: 2021, venue: '', kind: 'journal-article', abstract: '' });
+    const out = await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(() => ['supported', 'yes']), pubmed: fakePubmed(), registry }));
+    expect(out?.decision).toBeUndefined();
+    expect(readLedger(join(cfg.dataDir, 'ledger.jsonl'))[0]!.claims[2]!.cite).toBe('proper');
+  });
+
   it('lets the answer through with a warning once revisions are used up', async () => {
     const { cfg, transcript } = setup(ANSWER);
-    const svc = () => ({ asker: fakeAsker(), pubmed: fakePubmed() });
+    const svc = () => ({ asker: fakeAsker(), pubmed: fakePubmed(), registry: fakeRegistry() });
     await runGate({ session_id: 's', transcript_path: transcript }, cfg, svc);
     await runGate({ session_id: 's', transcript_path: transcript }, cfg, svc);
     const third = await runGate({ session_id: 's', transcript_path: transcript }, cfg, svc);
@@ -168,7 +182,7 @@ describe('runGate', () => {
       if (Array.isArray(v) && (v as { text?: string }[])[0]?.text) return (v as unknown[]).slice(0, 2) as T;
       return v;
     };
-    const out = await runGate({ session_id: 's2', transcript_path: transcript }, cfg, () => ({ asker, pubmed: fakePubmed() }));
+    const out = await runGate({ session_id: 's2', transcript_path: transcript }, cfg, () => ({ asker, pubmed: fakePubmed(), registry: fakeRegistry() }));
     expect(out?.decision).toBeUndefined();
     expect(out?.systemMessage).toMatch(/^Trust Gate: 2 claims/);
     expect(out?.systemMessage).toContain('Most credible sources cited: Martineau 2017');
@@ -177,7 +191,7 @@ describe('runGate', () => {
   it('fails open when scoring breaks', async () => {
     const { cfg, transcript } = setup(ANSWER);
     const broken: Asker = { usage: { calls: 0, inputTokens: 0, outputTokens: 0 }, ask: async () => { throw new Error('network down'); } };
-    const out = await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: broken, pubmed: fakePubmed() }));
+    const out = await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: broken, pubmed: fakePubmed(), registry: fakeRegistry() }));
     expect(out?.decision).toBeUndefined();
     expect(out?.systemMessage).toContain('let through unchecked');
   });
@@ -186,7 +200,7 @@ describe('runGate', () => {
 describe('ledger', () => {
   it('detects tampering', async () => {
     const { cfg, transcript } = setup(ANSWER);
-    await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(), pubmed: fakePubmed() }));
+    await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(), pubmed: fakePubmed(), registry: fakeRegistry() }));
     const path = join(cfg.dataDir, 'ledger.jsonl');
     const led = readLedger(path);
     led[0]!.claims[0]!.mean = 0.99;

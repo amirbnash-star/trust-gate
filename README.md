@@ -1,6 +1,6 @@
 # Trust Gate
 
-**Claude Code checks its own citations against PubMed, and rewrites answers that cite papers that don't exist.**
+**Claude Code checks its own citations against PubMed, Crossref and DataCite, and rewrites answers that cite papers that don't exist.**
 
 [![CI](https://github.com/amirbnash-star/trust-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/amirbnash-star/trust-gate/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -13,7 +13,7 @@ The demo replays a real run. Claude was made to cite a paper that doesn't exist.
 
 Language models cite convincingly, even when the paper doesn't exist or says something else. Trust Gate is a Claude Code plugin that scores any answer carrying scholarly citations before you see it. If the evidence doesn't hold up, it makes Claude fix the answer.
 
-- **It verifies sources.** Each cited reference is looked up on PubMed by DOI, author, year and title.
+- **It verifies sources.** Each cited reference is looked up by DOI, author, year and title: on PubMed first, then in Crossref and DataCite, which cover journals, conferences, books and arXiv in every field.
 - **It scores each claim with Bayesian statistics, not a vibe.** Each claim gets a Beta posterior with a 90% band, built from independent reviewer runs and source quality. You can recompute every score by hand (see [How the score works](#how-the-score-works)).
 - **It prefers stronger evidence.** Cited sources are ranked by credibility. For weak claims it finds systematic reviews and meta-analyses on PubMed.
 - **It overrides weak answers.** An answer with a contested, miscited or not-found claim is blocked, and Claude rewrites it. This happens at most twice per prompt, then the answer goes through with a warning, so it never loops.
@@ -31,11 +31,11 @@ claude plugin install trust-gate@trust-gate
 
 Restart Claude Code. That's it: no API key is needed. Reviews run on your existing Claude Code login, through a stripped-down `claude -p` with no plugins, tools or settings loaded. If `ANTHROPIC_API_KEY` is set, Trust Gate uses the API instead.
 
-Try it: ask Claude a medical or life-science question and tell it to cite sources with DOIs.
+Try it: ask Claude a research question in your field and tell it to cite sources with DOIs.
 
 ## What it costs
 
-For an answer with citations: about 5 model calls (references, claims, and 3 reviews) plus a few PubMed lookups. That's roughly 15–20 seconds before the answer is final, and about 5 more calls for each revision. Answers without citations cost nothing. The plugin adds about 40 tokens to your session context.
+For an answer with citations: about 5 model calls (references, claims, and 3 reviews) plus a few reference lookups. That's roughly 15–20 seconds before the answer is final, and about 5 more calls for each revision. Answers without citations cost nothing. The plugin adds about 40 tokens to your session context.
 
 ## How it works
 
@@ -44,7 +44,8 @@ Claude finishes an answer
   └─ Stop hook: any DOIs, PMIDs, author–year citations or a reference list?  no → done, silently
        ├─ extract the references and the factual claims
        ├─ check each reference on PubMed (NCBI E-utilities)
-       ├─ 3 independent reviewer runs: is each claim accurate? does its source back it? (using PubMed abstracts)
+       ├─ not there? look in Crossref and DataCite before calling it "not found"
+       ├─ 3 independent reviewer runs: is each claim accurate? does its source back it? (using abstracts where available)
        ├─ score each claim: a Beta posterior → mean, 90% band, tier, citation verdict
        ├─ any claim thin / contested / miscited / not found / broken?
        │     yes → block, and tell Claude what failed and which stronger sources to use (max 2 times)
@@ -65,11 +66,11 @@ For each claim, start from a uniform prior, Beta(1, 1). Each reviewer run adds i
 | contradicted | 0 | 1 |
 | unsure | 0.25 | 0.25 |
 
-Then the cited evidence adds to that. Let *w* be the weight of the best cited source and *s* the share of reviewers who said that source backs the claim (yes = 1, partly = 0.5, no = 0). Then α += *w*·*s*, and β += *w*·(1 − *s*)·0.5. A reference that PubMed can't find adds a 0.25 penalty to β, and so does a citation marker that matches nothing in the reference list.
+Then the cited evidence adds to that. Let *w* be the weight of the best cited source and *s* the share of reviewers who said that source backs the claim (yes = 1, partly = 0.5, no = 0). Then α += *w*·*s*, and β += *w*·(1 − *s*)·0.5. A reference that neither PubMed nor the DOI registries can find adds a 0.25 penalty to β, and so does a citation marker that matches nothing in the reference list.
 
-*w* is the source-type weight times the PubMed check result:
+*w* is the source-type weight times the reference check result:
 
-| source type | weight | | PubMed check | multiplier |
+| source type | weight | | reference check | multiplier |
 |---|---|---|---|---|
 | systematic review | 0.95 | | exact match | ×1 |
 | peer-reviewed | 0.85 | | close match | ×0.8 |
@@ -103,16 +104,18 @@ Run `/trust-gate:trust-report` in Claude Code to see recent decisions and check 
 
 ## Limits
 
-- **PubMed only.** Sources are verified when PubMed indexes them, which covers biomedical and life-science journals. Other sources, such as physics papers, books or government reports, are still scored, but count as unchecked (×0.5).
-- **Reviewers are models.** The verdicts come from independent Claude runs reading PubMed abstracts, not full texts. The score measures how well an answer's evidence holds up, not ground truth.
-- **What leaves your machine.** Claims and references go to Claude (through your login or API key) and reference searches go to NCBI PubMed. Nothing goes anywhere else.
-- **Latency.** Cited answers take about 15–20 seconds longer to finish.
+- **Scholarly sources only.** References are verified when PubMed, Crossref or DataCite holds them. Web pages, news and most government reports are still scored, but count as unchecked (×0.5). So does an author–year citation with no title or DOI, and any reference a registry was too slow or unavailable to check.
+- **"Not found" is a prompt to check, not proof of invention.** Some real papers are in none of the three.
+- **Stronger-source suggestions come from PubMed**, so they are useful mainly for health and life-science claims.
+- **Reviewers are models.** The verdicts come from independent Claude runs reading abstracts where there are any, not full texts. The score measures how well an answer's evidence holds up, not ground truth.
+- **What leaves your machine.** Claims and references go to Claude (through your login or API key) and reference searches go to NCBI PubMed. References PubMed doesn't have (title, author, year and DOI) are also looked up at Crossref, DataCite and doi.org. Nothing goes anywhere else.
+- **Latency.** Cited answers take about 15–20 seconds longer to finish. References outside PubMed add about a second each, and 45 seconds plus one lookup at most.
 
 ## Development
 
 ```bash
 npm install
-npm test             # offline tests with fake Claude and PubMed
+npm test             # offline tests with fake Claude, PubMed and registries
 npm run typecheck
 npm run build        # writes plugin/dist/trust-gate.mjs; commit it, since the plugin runs it directly
 ```

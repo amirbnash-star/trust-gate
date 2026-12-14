@@ -10461,11 +10461,11 @@ function classifyArchiveListing(cmd, names, typed) {
   const typedLines = listingLines(typed);
   if (nameLines.length !== typedLines.length)
     throw new AnthropicError(INCONSISTENT_LISTING);
-  const plain2 = [];
+  const plain3 = [];
   const special = [];
   nameLines.forEach((name, i) => {
     if (PLAIN_TYPE_CHARS[cmd].has(typedLines[i].charAt(0))) {
-      plain2.push(name);
+      plain3.push(name);
       return;
     }
     if (!canExcludeVerbatim(cmd, name)) {
@@ -10473,7 +10473,7 @@ function classifyArchiveListing(cmd, names, typed) {
     }
     special.push(name);
   });
-  return { plain: plain2, special };
+  return { plain: plain3, special };
 }
 async function assertOnlyPlainEntries(dir) {
   for (const entry of await fs3.readdir(dir, { withFileTypes: true })) {
@@ -10575,11 +10575,11 @@ async function extractArchive(resp, dest, toolsNotInside) {
     const archiveCmd = isZip ? "unzip" : "tar";
     const names = await runArchiveTool(archiveCmd, isZip ? ["-Z1", tmp] : ["-tf", tmp], toolsNotInside);
     const typed = await runArchiveTool(archiveCmd, isZip ? ["-Z", "--h", "--t", tmp] : ["-tvf", tmp], toolsNotInside);
-    const { plain: plain2, special } = classifyArchiveListing(archiveCmd, names, typed);
-    assertSafeMemberNames([...plain2, ...special]);
-    const top = archiveTopDir(plain2);
+    const { plain: plain3, special } = classifyArchiveListing(archiveCmd, names, typed);
+    assertSafeMemberNames([...plain3, ...special]);
+    const top = archiveTopDir(plain3);
     await fs3.mkdir(stage, { mode: DIR_CREATE_MODE });
-    if (plain2.length > 0) {
+    if (plain3.length > 0) {
       await runArchiveTool(archiveCmd, await extractArgs(archiveCmd, tmp, stage, special, path2.join(work, "exclude")), toolsNotInside);
     }
     await assertOnlyPlainEntries(stage);
@@ -33132,8 +33132,8 @@ var init_client = __esm({
           const given = { apiKey, authToken, ...opts };
           const passed = CREDENTIAL_OPTIONS.filter((name) => given[name] != null);
           if (passed.length > 1) {
-            const list = (names) => names.map((name) => `\`${name}\``).join(", ");
-            throw new TypeError(`Pass at most one of ${list(CREDENTIAL_OPTIONS)}. Received ${list(passed)}.`);
+            const list2 = (names) => names.map((name) => `\`${name}\``).join(", ");
+            throw new TypeError(`Pass at most one of ${list2(CREDENTIAL_OPTIONS)}. Received ${list2(passed)}.`);
           }
           const [passedName] = passed;
           const env = passedName != null ? null : {
@@ -37473,8 +37473,8 @@ function assertContext(context2) {
       throw new TypeError("is-unsafe: context must not be an empty array");
     }
     if (Array.isArray(context2[0])) {
-      for (const list of context2) {
-        if (!Array.isArray(list) || list.length === 0) {
+      for (const list2 of context2) {
+        if (!Array.isArray(list2) || list2.length === 0) {
           throw new TypeError(
             "is-unsafe: each context in the array must be a non-empty pattern array (PatternList)"
           );
@@ -37492,15 +37492,15 @@ function normalise(context2) {
   if (Array.isArray(context2[0])) return { lists: context2, regex: null };
   return { lists: [context2], regex: null };
 }
-function decodedCopy(value, list) {
-  if (!list.decodeEntities) return null;
+function decodedCopy(value, list2) {
+  if (!list2.decodeEntities) return null;
   const decoded = decodeEntities(value);
   return decoded === value ? null : decoded;
 }
-function matchList(value, list) {
-  const label = list.label ?? "CUSTOM";
-  const decoded = decodedCopy(value, list);
-  for (const rule of list) {
+function matchList(value, list2) {
+  const label = list2.label ?? "CUSTOM";
+  const decoded = decodedCopy(value, list2);
+  for (const rule of list2) {
     if (rule.pattern.test(value) || decoded !== null && rule.pattern.test(decoded)) {
       return { context: label, id: rule.id, description: rule.description, pattern: rule.pattern };
     }
@@ -37512,8 +37512,8 @@ function isUnsafe(value, context2) {
   assertContext(context2);
   const { lists, regex } = normalise(context2);
   if (regex) return regex.test(value);
-  for (const list of lists) {
-    if (matchList(value, list) !== null) return true;
+  for (const list2 of lists) {
+    if (matchList(value, list2) !== null) return true;
   }
   return false;
 }
@@ -38952,7 +38952,7 @@ function fmtSuggestion(x) {
 }
 function revisionPrompt(s, ranked, suggestions, attempt, max) {
   const lines = [];
-  lines.push(`Trust Gate review (revision ${attempt} of ${max}). Your answer was scored with Trust Ledger's Bayesian method: claims were checked against PubMed and by independent reviewer runs, and each claim's score is the mean of a Beta posterior out of 100. These claims scored as low value:`);
+  lines.push(`Trust Gate review (revision ${attempt} of ${max}). Your answer was scored with Trust Ledger's Bayesian method: sources were checked on PubMed and in DOI registries, claims by independent reviewer runs, and each claim's score is the mean of a Beta posterior out of 100. These claims scored as low value:`);
   lines.push("");
   for (const c of s.low) {
     lines.push(`- ${c.id}: "${c.statement}"`);
@@ -38966,7 +38966,7 @@ function revisionPrompt(s, ranked, suggestions, attempt, max) {
   const good = ranked.filter((r) => r.status.startsWith("verified"));
   if (good.length) {
     lines.push("");
-    lines.push("Sources you cited that were verified on PubMed, most credible first: " + good.map((r) => `${r.id} ${r.label} [${r.type}]`).join("; "));
+    lines.push("Sources you cited that were verified, most credible first: " + good.map((r) => `${r.id} ${r.label} [${r.type}]`).join("; "));
   }
   lines.push("");
   lines.push("Rewrite the complete answer now, so it reads as one finished answer:");
@@ -39219,8 +39219,8 @@ async function checkItems(srcs, pubmed, onStep) {
     }
   }
   for (const k of Object.keys(cand)) {
-    const list = cand[k].map((p) => arts[p]).filter((a) => !!a);
-    checks[k] = list.length ? judgeCandidates(srcs[k], list) : { status: "error", reason: "no-metadata" };
+    const list2 = cand[k].map((p) => arts[p]).filter((a) => !!a);
+    checks[k] = list2.length ? judgeCandidates(srcs[k], list2) : { status: "error", reason: "no-metadata" };
   }
   return { checks, arts };
 }
@@ -39260,8 +39260,8 @@ var REFS_SCHEMA = {
 };
 function normaliseRefs(out) {
   const raw = out?.references;
-  const list = Array.isArray(raw) ? raw : [];
-  return list.filter((r) => r && (r.title || r.firstAuthor)).slice(0, 150).map((r, i) => {
+  const list2 = Array.isArray(raw) ? raw : [];
+  return list2.filter((r) => r && (r.title || r.firstAuthor)).slice(0, 150).map((r, i) => {
     const y = parseInt(String(r.year), 10);
     return {
       id: "R" + (i + 1),
@@ -39303,8 +39303,8 @@ var CLAIMS_SCHEMA = {
 function normaliseClaims(out, refs) {
   const known = new Set(refs.map((r) => r.id));
   const raw = out?.claims;
-  const list = Array.isArray(raw) ? raw : [];
-  return list.filter((c) => c && c.text).map((c) => ({
+  const list2 = Array.isArray(raw) ? raw : [];
+  return list2.filter((c) => c && c.text).map((c) => ({
     id: "",
     text: String(c.text).slice(0, 400),
     quote: String(c.quote || "").slice(0, 300),
@@ -39312,7 +39312,7 @@ function normaliseClaims(out, refs) {
     refs: (Array.isArray(c.refs) ? c.refs : []).map(String).filter((id, i, a) => known.has(id) && a.indexOf(id) === i).slice(0, 6)
   }));
 }
-function reviewPrompt(refs, checks, group, i, n, nonce, arts) {
+function reviewPrompt(refs, checks, group, i, n, nonce, arts, abstracts = {}) {
   const refsById = {};
   refs.forEach((r) => {
     refsById[r.id] = r;
@@ -39325,10 +39325,10 @@ function reviewPrompt(refs, checks, group, i, n, nonce, arts) {
     const r = refsById[id], k = checks[id];
     let line = id + ": " + r.authors + " " + r.year + '. "' + r.title + '". ' + r.venue + ".";
     if (k && k.status === "verified") {
-      const art = arts[k.pmid];
-      line += " Found on PubMed." + (art && art.abstract ? " Abstract: " + art.abstract.slice(0, 800) : " No abstract available.");
-    } else if (k && k.status === "not_found") line += " NOT found on PubMed: it may not exist or may be cited wrongly.";
-    else line += " Not checked (outside PubMed): judge from the title and what you know.";
+      const abstract = k.pmid ? arts[k.pmid]?.abstract : abstracts[id];
+      line += (k.pmid ? " Found on PubMed." : " Found in a DOI registry.") + (abstract ? " Abstract: " + abstract.slice(0, 800) : " No abstract available.");
+    } else if (k && k.status === "not_found") line += " NOT found on PubMed, Crossref or DataCite: it may not exist or may be cited wrongly.";
+    else line += " Could not be checked, which does not mean it is wrong: judge from the title and what you know.";
     return line;
   });
   const claimLines = group.map((c) => {
@@ -39362,8 +39362,148 @@ function normaliseVerdicts(out, group) {
   const ids = new Set(group.map((c) => c.id));
   const seen = /* @__PURE__ */ new Set();
   const raw = out?.verdicts;
-  const list = Array.isArray(raw) ? raw : [];
-  return list.filter((v) => v && ids.has(String(v.id)) && !seen.has(String(v.id)) && (seen.add(String(v.id)), true)).map((v) => ({ id: String(v.id), verdict: normVerdict(v.verdict), source: normSupport(v.source) }));
+  const list2 = Array.isArray(raw) ? raw : [];
+  return list2.filter((v) => v && ids.has(String(v.id)) && !seen.has(String(v.id)) && (seen.add(String(v.id)), true)).map((v) => ({ id: String(v.id), verdict: normVerdict(v.verdict), source: normSupport(v.source) }));
+}
+
+// src/registry.ts
+var plain2 = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+var list = (x) => Array.isArray(x) ? x : [];
+var yearOf2 = (y) => Number(y) > 0 ? Number(y) : "";
+var fromCrossref = (m) => ({
+  doi: String(m?.DOI || ""),
+  title: plain2([m?.title?.[0], m?.subtitle?.[0]].filter(Boolean).join(": ")),
+  authors: list(m?.author).map((a) => String(a?.family || a?.name || "")),
+  year: yearOf2(m?.issued?.["date-parts"]?.[0]?.[0]),
+  venue: plain2(m?.["container-title"]?.[0]),
+  kind: String(m?.type || ""),
+  abstract: plain2(m?.abstract)
+});
+var fromDatacite = (d) => {
+  const a = d?.attributes || {};
+  return {
+    doi: String(a.doi || ""),
+    title: plain2(a.titles?.[0]?.title),
+    authors: list(a.creators).map((c) => String(c?.familyName || c?.name || "")),
+    year: yearOf2(a.publicationYear),
+    venue: plain2(typeof a.publisher === "string" ? a.publisher : a.publisher?.name),
+    kind: String(a.types?.resourceTypeGeneral || ""),
+    abstract: plain2(list(a.descriptions).find((x) => x?.descriptionType === "Abstract")?.description)
+  };
+};
+function createRegistry(opts = {}) {
+  const doFetch = opts.fetchImpl ?? fetch;
+  const waitList = rateLimiter(opts.listPerSecond ?? 0.95);
+  const waitOne = rateLimiter(4.5);
+  async function get(url, wait) {
+    for (let attempt = 0; ; attempt++) {
+      await wait();
+      const res = await doFetch(url, { signal: AbortSignal.timeout(1e4), redirect: "error", headers: { accept: "application/json", "user-agent": "trust-gate (https://github.com/amirbnash-star/trust-gate)" } });
+      if (res.ok) return res.json();
+      if (res.status === 404) return null;
+      if (attempt || res.status !== 429 && res.status < 500) throw new Error(`${url.host} returned ${res.status}`);
+      await delay(opts.retryMs ?? 1500);
+    }
+  }
+  const seg = encodeURIComponent;
+  return {
+    async byDoi(doi) {
+      const c = await get(new URL("https://api.crossref.org/works/" + seg(doi)), waitOne);
+      if (c?.message) return fromCrossref(c.message);
+      const d = await get(new URL("https://api.datacite.org/dois/" + seg(doi)), waitOne);
+      return d?.data ? fromDatacite(d.data) : null;
+    },
+    async searchCrossref(r) {
+      const url = new URL("https://api.crossref.org/works");
+      url.searchParams.set("query.bibliographic", [r.title, r.authors, r.year].filter(Boolean).join(" ").slice(0, 400));
+      url.searchParams.set("rows", "5");
+      return list((await get(url, waitList))?.message?.items).map(fromCrossref);
+    },
+    async searchDatacite(r) {
+      const words = fold(r.title).join(" "), who = fold(r.authors)[0];
+      const url = new URL("https://api.datacite.org/dois");
+      url.searchParams.set("query", `titles.title:(${words})` + (who ? ` AND creators.name:(${who})` : ""));
+      url.searchParams.set("page[size]", "5");
+      return list((await get(url, waitOne))?.data).map(fromDatacite);
+    },
+    async doiExists(doi) {
+      return (await get(new URL("https://doi.org/api/handles/" + seg(doi)), waitOne))?.responseCode === 1;
+    }
+  };
+}
+var fold = (s) => s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+function matchRecord(r, rec) {
+  const main = rec.title.split(/[:?]\s/)[0];
+  if (Math.max(titleSim(r.title, rec.title).jaccard, titleSim(r.title, main).jaccard) < 0.75) return null;
+  const cited = fold(r.authors).filter((w) => w.length > 1 && w !== "et" && w !== "al");
+  const known = new Set(rec.authors.flatMap(fold));
+  if (cited.length && !cited.some((w) => known.has(w))) return null;
+  if (r.year === "" || rec.year === "") return cited.length ? "exact" : "close";
+  return Math.abs(r.year - rec.year) <= 1 ? "exact" : cited.length ? "close" : null;
+}
+function typeOf(kind, quoted) {
+  if (/journal-?article|proceedings-article|conference-?paper/i.test(kind)) return "peer-reviewed";
+  if (/posted-content|preprint/i.test(kind)) return "preprint";
+  if (/book|monograph/i.test(kind)) return "book";
+  const q = normType(quoted);
+  return q === "peer-reviewed" || q === "systematic-review" ? "other" : q;
+}
+var NO_DETAILS = "The citation gives no title or DOI to look up.";
+var OTHER_AGENCY = "The DOI exists, but its details are not in Crossref or DataCite.";
+async function lookUp(r, reg, deadline) {
+  const doi = cleanDoi(r.doi), hasTitle = Object.keys(titleTokens(r.title)).length > 0;
+  const plainCheck = (check) => ({ check, abstract: "" });
+  if (!doi && !hasTitle) return plainCheck({ status: "not_checked", reason: NO_DETAILS });
+  const found = (rec, match) => ({
+    check: {
+      status: "verified",
+      match,
+      pmid: "",
+      doi: rec.doi,
+      title: rec.title,
+      journal: rec.venue,
+      year: rec.year,
+      type: typeOf(rec.kind, r.type)
+    },
+    abstract: rec.abstract
+  });
+  let failed = false;
+  const attempt = async (ask, none) => {
+    try {
+      if (Date.now() < deadline) return await ask();
+    } catch {
+    }
+    failed = true;
+    return none;
+  };
+  if (doi) {
+    const rec = await attempt(() => reg.byDoi(doi), null);
+    const m = rec && (hasTitle ? matchRecord(r, rec) : "close");
+    if (rec && m) return found(rec, m);
+    if (!rec && !failed && await attempt(() => reg.doiExists(doi), false)) return plainCheck({ status: "not_checked", reason: OTHER_AGENCY });
+  }
+  if (hasTitle) {
+    let close = null;
+    for (const search of [reg.searchCrossref, reg.searchDatacite]) {
+      for (const rec of await attempt(() => search(r), [])) {
+        const m = matchRecord(r, rec);
+        if (m === "exact") return found(rec, m);
+        if (m && !close) close = rec;
+      }
+    }
+    if (close) return found(close, "close");
+  }
+  return plainCheck(failed ? { status: "error", reason: "registry-failed" } : { status: "not_found", candidates: 0 });
+}
+async function recheckNotFound(refs, checks, reg, budgetMs = 45e3) {
+  const deadline = Date.now() + budgetMs;
+  const out = { ...checks }, abstracts = {};
+  await mapLimit(refs.filter((r) => checks[r.id]?.status === "not_found"), 3, async (r) => {
+    const res = await lookUp(r, reg, deadline);
+    out[r.id] = res.check;
+    if (res.abstract) abstracts[r.id] = res.abstract;
+  });
+  return { checks: out, abstracts };
 }
 
 // src/pipeline.ts
@@ -39389,14 +39529,15 @@ async function analyseAnswer(text, d) {
   refs.forEach((r) => {
     if (used.has(r.id)) srcs[r.id] = r;
   });
-  const { checks, arts } = Object.keys(srcs).length ? await checkItems(srcs, d.pubmed) : { checks: {}, arts: {} };
+  const { checks: pubmedChecks, arts } = Object.keys(srcs).length ? await checkItems(srcs, d.pubmed) : { checks: {}, arts: {} };
+  const { checks, abstracts } = await recheckNotFound(refs, pubmedChecks, d.registry);
   const groups = [];
   for (let i = 0; i < claims.length; i += BATCH) groups.push(claims.slice(i, i + BATCH));
   const runs = [];
   const results = await Promise.allSettled(
     Array.from({ length: d.runs }, async (_, r) => {
       const verdicts = (await Promise.all(groups.map((g) => d.asker.ask({
-        prompt: reviewPrompt(refs, checks, g, r + 1, d.runs, randomUUID2().slice(0, 8), arts),
+        prompt: reviewPrompt(refs, checks, g, r + 1, d.runs, randomUUID2().slice(0, 8), arts, abstracts),
         schema: REVIEW_SCHEMA,
         parse: (o) => normaliseVerdicts(o, g)
       })))).flat();
@@ -39426,7 +39567,7 @@ async function analyseAnswer(text, d) {
       extract: { hasRefs, refs, claims }
     },
     runs,
-    checks: [{ method: DOC_METHOD, source: "pubmed", checkedAt: (/* @__PURE__ */ new Date()).toISOString(), checks }]
+    checks: [{ method: DOC_METHOD, source: "pubmed+doi-registries", checkedAt: (/* @__PURE__ */ new Date()).toISOString(), checks }]
   };
   return { analysis, score: scoreDocument(analysis), arts, refs };
 }
@@ -39498,7 +39639,8 @@ var useApi = (cfg) => cfg.backend === "api" || cfg.backend === "auto" && !!cfg.a
 function makeServices(cfg) {
   return {
     asker: useApi(cfg) ? createAsker(cfg.apiKey, cfg.model, cfg.effort) : createCliAsker(cfg.model, cfg.claudeBin),
-    pubmed: createEutils({ email: cfg.ncbiEmail || void 0, apiKey: cfg.ncbiApiKey || void 0 })
+    pubmed: createEutils({ email: cfg.ncbiEmail || void 0, apiKey: cfg.ncbiApiKey || void 0 }),
+    registry: createRegistry()
   };
 }
 var withTimeout2 = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`timed out after ${Math.round(ms / 1e3)}s`)), ms).unref())]);
@@ -39554,9 +39696,9 @@ async function runGate(input, cfg, services = makeServices, timeoutMs = 27e4) {
       }
       if (attempt >= cfg.maxRevisions) {
         record("pass-after-max");
-        const list = sum2.low.slice(0, 5).map((c) => `"${c.statement.slice(0, 80)}" (${Math.round(c.mean * 100)}, ${CITE_LABEL[c.cite]})`).join("; ");
+        const list2 = sum2.low.slice(0, 5).map((c) => `"${c.statement.slice(0, 80)}" (${Math.round(c.mean * 100)}, ${CITE_LABEL[c.cite]})`).join("; ");
         return { systemMessage: `${card}
-Warning: ${sum2.low.length} claim(s) still score low after ${attempt} revision(s): ${list}` };
+Warning: ${sum2.low.length} claim(s) still score low after ${attempt} revision(s): ${list2}` };
       }
       const suggestions = {};
       for (const c of sum2.low.slice(0, 5)) {

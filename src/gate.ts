@@ -69,7 +69,7 @@ export function revisionPrompt(
   s: Summary, ranked: RankedSource[], suggestions: Record<string, Suggestion[]>, attempt: number, max: number,
 ): string {
   const lines: string[] = [];
-  lines.push(`Trust Gate review (revision ${attempt} of ${max}). Your answer was scored with Trust Ledger's Bayesian method: claims were checked against PubMed and by independent reviewer runs, and each claim's score is the mean of a Beta posterior out of 100. These claims scored as low value:`);
+  lines.push(`Trust Gate review (revision ${attempt} of ${max}). Your answer was scored with Trust Ledger's Bayesian method: sources were checked on PubMed and in DOI registries, claims by independent reviewer runs, and each claim's score is the mean of a Beta posterior out of 100. These claims scored as low value:`);
   lines.push('');
   for (const c of s.low) {
     lines.push(`- ${c.id}: "${c.statement}"`);
@@ -83,7 +83,7 @@ export function revisionPrompt(
   const good = ranked.filter((r) => r.status.startsWith('verified'));
   if (good.length) {
     lines.push('');
-    lines.push('Sources you cited that were verified on PubMed, most credible first: ' + good.map((r) => `${r.id} ${r.label} [${r.type}]`).join('; '));
+    lines.push('Sources you cited that were verified, most credible first: ' + good.map((r) => `${r.id} ${r.label} [${r.type}]`).join('; '));
   }
   lines.push('');
   lines.push('Rewrite the complete answer now, so it reads as one finished answer:');

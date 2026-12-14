@@ -107,7 +107,7 @@ export function normaliseClaims(out: unknown, refs: DocRef[]): DocClaim[] {
 
 export function reviewPrompt(
   refs: DocRef[], checks: Record<string, SourceCheck>, group: DocClaim[], i: number, n: number, nonce: string,
-  arts: Record<string, SlimArticle>,
+  arts: Record<string, SlimArticle>, abstracts: Record<string, string> = {},
 ): string {
   const refsById: Record<string, DocRef> = {};
   refs.forEach((r) => { refsById[r.id] = r; });
@@ -117,10 +117,10 @@ export function reviewPrompt(
     const r = refsById[id]!, k = checks[id];
     let line = id + ': ' + r.authors + ' ' + r.year + '. "' + r.title + '". ' + r.venue + '.';
     if (k && k.status === 'verified') {
-      const art = arts[k.pmid];
-      line += ' Found on PubMed.' + (art && art.abstract ? ' Abstract: ' + art.abstract.slice(0, 800) : ' No abstract available.');
-    } else if (k && k.status === 'not_found') line += ' NOT found on PubMed: it may not exist or may be cited wrongly.';
-    else line += ' Not checked (outside PubMed): judge from the title and what you know.';
+      const abstract = k.pmid ? arts[k.pmid]?.abstract : abstracts[id];
+      line += (k.pmid ? ' Found on PubMed.' : ' Found in a DOI registry.') + (abstract ? ' Abstract: ' + abstract.slice(0, 800) : ' No abstract available.');
+    } else if (k && k.status === 'not_found') line += ' NOT found on PubMed, Crossref or DataCite: it may not exist or may be cited wrongly.';
+    else line += ' Could not be checked, which does not mean it is wrong: judge from the title and what you know.';
     return line;
   });
   const claimLines = group.map((c) => {

@@ -386,16 +386,16 @@ var init_values = __esm({
 var sleep;
 var init_sleep = __esm({
   "node_modules/@anthropic-ai/sdk/internal/utils/sleep.mjs"() {
-    sleep = (ms, signal) => new Promise((resolve2) => {
+    sleep = (ms, signal) => new Promise((resolve3) => {
       if (signal?.aborted)
-        return resolve2();
+        return resolve3();
       const onAbort = () => {
         clearTimeout(timer);
-        resolve2();
+        resolve3();
       };
       const timer = setTimeout(() => {
         signal?.removeEventListener("abort", onAbort);
-        resolve2();
+        resolve3();
       }, ms);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
@@ -4135,8 +4135,8 @@ var init_api_promise = __esm({
     APIPromise = /* @__PURE__ */ (() => {
       class APIPromise2 extends Promise {
         constructor(client, responsePromise, parseResponse = defaultParseResponse) {
-          super((resolve2) => {
-            resolve2(null);
+          super((resolve3) => {
+            resolve3(null);
           });
           this.responsePromise = responsePromise;
           this.parseResponse = parseResponse;
@@ -9359,16 +9359,16 @@ var init_async_queue = __esm({
           if (__classPrivateFieldGet(this, _AsyncQueue_closed, "f") || signal?.aborted) {
             return Promise.resolve({ done: true, value: void 0 });
           }
-          return new Promise((resolve2) => {
+          return new Promise((resolve3) => {
             const waiter = (r) => {
               signal?.removeEventListener("abort", onAbort);
-              resolve2(r);
+              resolve3(r);
             };
             const onAbort = () => {
               const idx = __classPrivateFieldGet(this, _AsyncQueue_waiters, "f").indexOf(waiter);
               if (idx >= 0)
                 __classPrivateFieldGet(this, _AsyncQueue_waiters, "f").splice(idx, 1);
-              resolve2({ done: true, value: void 0 });
+              resolve3({ done: true, value: void 0 });
             };
             __classPrivateFieldGet(this, _AsyncQueue_waiters, "f").push(waiter);
             signal?.addEventListener("abort", onAbort, { once: true });
@@ -10159,13 +10159,13 @@ var init_json_schema = __esm({
 
 // node_modules/@anthropic-ai/sdk/internal/utils/promise.mjs
 function promiseWithResolvers() {
-  let resolve2;
+  let resolve3;
   let reject;
   const promise = new Promise((res, rej) => {
-    resolve2 = res;
+    resolve3 = res;
     reject = rej;
   });
-  return { promise, resolve: resolve2, reject };
+  return { promise, resolve: resolve3, reject };
 }
 var init_promise = __esm({
   "node_modules/@anthropic-ai/sdk/internal/utils/promise.mjs"() {
@@ -10335,18 +10335,18 @@ async function findExecutable(name, notInside = [], searchPath = readEnv("PATH")
   return null;
 }
 async function searchPathOutside(notInside, helpers) {
-  const resolve2 = (p) => fs2.realpath(p).catch(() => void 0);
+  const resolve3 = (p) => fs2.realpath(p).catch(() => void 0);
   const isInside = async (real) => await containingRoot(notInside, real, isWithinFolded) !== void 0;
   let outside = null;
   nextEntry: for (const dir of absolutePathEntries(readEnv("PATH") ?? "")) {
-    const real = await resolve2(dir);
+    const real = await resolve3(dir);
     if (await isInside(real ?? await canonicalize(dir).catch(() => dir)))
       continue;
     outside ?? (outside = []);
     if (real === void 0 || real.includes(path2.delimiter))
       continue;
     for (const name of helpers) {
-      const helper = await resolve2(path2.join(real, name));
+      const helper = await resolve3(path2.join(real, name));
       if (helper !== void 0 && await isInside(helper))
         continue nextEntry;
     }
@@ -10399,10 +10399,10 @@ async function setupSkills(ctx) {
   for (const skill of session.agent.skills) {
     try {
       const version = await client.beta.skills.versions.retrieve(skill.version, { skill_id: skill.skill_id });
-      let dirname3 = path2.basename(version.name.trim());
-      if (dirname3 === "" || dirname3 === "." || dirname3 === "..")
-        dirname3 = skill.skill_id;
-      const dest = path2.resolve(skillsRoot, dirname3);
+      let dirname4 = path2.basename(version.name.trim());
+      if (dirname4 === "" || dirname4 === "." || dirname4 === "..")
+        dirname4 = skill.skill_id;
+      const dest = path2.resolve(skillsRoot, dirname4);
       if (dest !== skillsRoot && !dest.startsWith(skillsRoot + path2.sep)) {
         log.warn("skill name escapes the skills dir; skipping", {
           component: "agent-tool-context",
@@ -10509,7 +10509,7 @@ async function runArchiveTool(cmd, args, notInside) {
   const env = scrubbedShellEnv();
   if (searchPath !== null)
     env["PATH"] = searchPath;
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     const proc = child_process.spawn(file2, args, {
       // A link called `tar` may lead to a program that goes by the name it was started under.
       argv0: cmd,
@@ -10535,7 +10535,7 @@ async function runArchiveTool(cmd, args, notInside) {
       } else if (code !== 0) {
         reject(new AnthropicError(`\`${cmd}\` failed (${signal ?? `exit ${code}`}): ${output.stderr.trim()}`));
       } else {
-        resolve2(output.stdout);
+        resolve3(output.stdout);
       }
     });
   });
@@ -11105,10 +11105,10 @@ async function settledOrAborted(p, signal) {
     return;
   }
   let onAbort;
-  const aborted = new Promise((resolve2) => {
-    onAbort = resolve2;
+  const aborted = new Promise((resolve3) => {
+    onAbort = resolve3;
     if (signal.aborted)
-      resolve2();
+      resolve3();
   });
   signal.addEventListener("abort", onAbort, { once: true });
   try {
@@ -12188,7 +12188,7 @@ function betaGrepTool(ctx) {
   });
 }
 function runRipgrep(rg, pattern, searchPath, signal) {
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     const proc = cp.spawn(rg, ["--no-config", "-n", "--no-heading", "-e", pattern, "--", searchPath], {
       // A link called `rg` may lead to a program that goes by the name it was started under.
       argv0: "rg",
@@ -12213,12 +12213,12 @@ function runRipgrep(rg, pattern, searchPath, signal) {
       if (signal?.aborted)
         return reject(new ToolError("grep: aborted"));
       if (truncated)
-        return resolve2(out + `
+        return resolve3(out + `
 [output truncated at ${GREP_OUTPUT_LIMIT} bytes]`);
       if (code === 0)
-        return resolve2(out);
+        return resolve3(out);
       if (code === 1)
-        return resolve2("no matches");
+        return resolve3("no matches");
       reject(new ToolError(`grep: rg failed: ${errOut || `exit ${code}`}`));
     });
     proc.on("error", (e) => {
@@ -12499,8 +12499,8 @@ var init_node2 = __esm({
 `;
           __classPrivateFieldGet(this, _BashSession_proc, "f").stdin.write(wrapped);
           if (__classPrivateFieldGet(this, _BashSession_buf, "f").indexOf(sentinel2) < 0) {
-            const { promise: sentinelSeen, resolve: resolve2 } = promiseWithResolvers();
-            __classPrivateFieldSet(this, _BashSession_waiting, { sentinel: sentinel2, resolve: resolve2 }, "f");
+            const { promise: sentinelSeen, resolve: resolve3 } = promiseWithResolvers();
+            __classPrivateFieldSet(this, _BashSession_waiting, { sentinel: sentinel2, resolve: resolve3 }, "f");
             let timer;
             let onAbort;
             try {
@@ -12678,8 +12678,8 @@ async function withTimeout(p, ms) {
   try {
     return await Promise.race([
       p.then(() => false, () => false),
-      new Promise((resolve2) => {
-        timer = setTimeout(() => resolve2(true), ms);
+      new Promise((resolve3) => {
+        timer = setTimeout(() => resolve3(true), ms);
       })
     ]);
   } finally {
@@ -15022,12 +15022,12 @@ var init_BetaMessageStream = __esm({
             }
             return this._emit("error", new AnthropicError(String(error)));
           });
-          __classPrivateFieldSet(this, _BetaMessageStream_connectedPromise, new Promise((resolve2, reject) => {
-            __classPrivateFieldSet(this, _BetaMessageStream_resolveConnectedPromise, resolve2, "f");
+          __classPrivateFieldSet(this, _BetaMessageStream_connectedPromise, new Promise((resolve3, reject) => {
+            __classPrivateFieldSet(this, _BetaMessageStream_resolveConnectedPromise, resolve3, "f");
             __classPrivateFieldSet(this, _BetaMessageStream_rejectConnectedPromise, reject, "f");
           }), "f");
-          __classPrivateFieldSet(this, _BetaMessageStream_endPromise, new Promise((resolve2, reject) => {
-            __classPrivateFieldSet(this, _BetaMessageStream_resolveEndPromise, resolve2, "f");
+          __classPrivateFieldSet(this, _BetaMessageStream_endPromise, new Promise((resolve3, reject) => {
+            __classPrivateFieldSet(this, _BetaMessageStream_resolveEndPromise, resolve3, "f");
             __classPrivateFieldSet(this, _BetaMessageStream_rejectEndPromise, reject, "f");
           }), "f");
           __classPrivateFieldGet(this, _BetaMessageStream_connectedPromise, "f").catch(() => {
@@ -15240,11 +15240,11 @@ var init_BetaMessageStream = __esm({
          *   const message = await stream.emitted('message') // rejects if the stream errors
          */
         emitted(event) {
-          return new Promise((resolve2, reject) => {
+          return new Promise((resolve3, reject) => {
             __classPrivateFieldSet(this, _BetaMessageStream_catchingPromiseCreated, true, "f");
             if (event !== "error")
               this.once("error", reject);
-            this.once(event, resolve2);
+            this.once(event, resolve3);
           });
         }
         async done() {
@@ -15632,7 +15632,7 @@ var init_BetaMessageStream = __esm({
                 if (done) {
                   return { value: void 0, done: true };
                 }
-                return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+                return new Promise((resolve3, reject) => readQueue.push({ resolve: resolve3, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
               }
               const chunk = pushQueue.shift();
               return { value: chunk, done: false };
@@ -27017,12 +27017,12 @@ var init_MessageStream = __esm({
             }
             return this._emit("error", new AnthropicError(String(error)));
           });
-          __classPrivateFieldSet(this, _MessageStream_connectedPromise, new Promise((resolve2, reject) => {
-            __classPrivateFieldSet(this, _MessageStream_resolveConnectedPromise, resolve2, "f");
+          __classPrivateFieldSet(this, _MessageStream_connectedPromise, new Promise((resolve3, reject) => {
+            __classPrivateFieldSet(this, _MessageStream_resolveConnectedPromise, resolve3, "f");
             __classPrivateFieldSet(this, _MessageStream_rejectConnectedPromise, reject, "f");
           }), "f");
-          __classPrivateFieldSet(this, _MessageStream_endPromise, new Promise((resolve2, reject) => {
-            __classPrivateFieldSet(this, _MessageStream_resolveEndPromise, resolve2, "f");
+          __classPrivateFieldSet(this, _MessageStream_endPromise, new Promise((resolve3, reject) => {
+            __classPrivateFieldSet(this, _MessageStream_resolveEndPromise, resolve3, "f");
             __classPrivateFieldSet(this, _MessageStream_rejectEndPromise, reject, "f");
           }), "f");
           __classPrivateFieldGet(this, _MessageStream_connectedPromise, "f").catch(() => {
@@ -27214,11 +27214,11 @@ var init_MessageStream = __esm({
          *   const message = await stream.emitted('message') // rejects if the stream errors
          */
         emitted(event) {
-          return new Promise((resolve2, reject) => {
+          return new Promise((resolve3, reject) => {
             __classPrivateFieldSet(this, _MessageStream_catchingPromiseCreated, true, "f");
             if (event !== "error")
               this.once("error", reject);
-            this.once(event, resolve2);
+            this.once(event, resolve3);
           });
         }
         async done() {
@@ -27553,7 +27553,7 @@ var init_MessageStream = __esm({
                 if (done) {
                   return { value: void 0, done: true };
                 }
-                return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+                return new Promise((resolve3, reject) => readQueue.push({ resolve: resolve3, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
               }
               const chunk = pushQueue.shift();
               return { value: chunk, done: false };
@@ -34030,7 +34030,7 @@ var init_sdk = __esm({
 });
 
 // src/main.ts
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 
 // src/vendor/trust-ledger/core/hash.ts
 var K = [];
@@ -38450,198 +38450,9 @@ function createEutils(opts) {
   };
 }
 
-// src/claude.ts
-init_sdk();
-import { spawn as spawn2 } from "node:child_process";
-import { tmpdir } from "node:os";
-var SYSTEM = "You are a careful research assistant helping check the evidence behind an AI-written answer. Reply with JSON only.";
-function parseJsonText(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    const m = text.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error("Claude did not return JSON.");
-    return JSON.parse(m[0]);
-  }
-}
-function createAsker(apiKey, model, effort) {
-  const client = new Anthropic({ apiKey, maxRetries: 3, timeout: 12e4 });
-  const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
-  async function once2(o) {
-    const msg = await client.beta.messages.create({
-      model,
-      max_tokens: o.maxTokens ?? 8e3,
-      system: SYSTEM,
-      messages: [{ role: "user", content: o.prompt }],
-      output_config: { effort, format: { type: "json_schema", schema: o.schema } },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default"
-    });
-    usage.calls++;
-    usage.inputTokens += (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0);
-    usage.outputTokens += msg.usage?.output_tokens ?? 0;
-    if (msg.stop_reason === "refusal") throw new Error("Claude declined to review this answer.");
-    const text = msg.content.flatMap((b) => b.type === "text" ? [b.text ?? ""] : []).join("");
-    return o.parse(parseJsonText(text));
-  }
-  return {
-    usage,
-    async ask(o) {
-      try {
-        return await once2(o);
-      } catch (err) {
-        if (err instanceof Anthropic.APIError) throw err;
-        return once2(o);
-      }
-    }
-  };
-}
-function createCliAsker(model, bin = "claude", timeoutMs = 15e4) {
-  const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
-  function once2(o) {
-    const args = [
-      "-p",
-      "--setting-sources",
-      "project",
-      "--strict-mcp-config",
-      "--tools",
-      "",
-      "--disable-slash-commands",
-      "--no-session-persistence",
-      "--model",
-      model,
-      "--output-format",
-      "json",
-      "--system-prompt",
-      SYSTEM,
-      "--json-schema",
-      JSON.stringify(o.schema)
-    ];
-    return new Promise((resolve2, reject) => {
-      const child = spawn2(bin, args, {
-        cwd: tmpdir(),
-        env: { ...process.env, TRUST_GATE_CHILD: "1" },
-        stdio: ["pipe", "pipe", "pipe"]
-      });
-      let out = "", err = "";
-      const timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new Error("claude CLI timed out"));
-      }, timeoutMs);
-      child.stdout.on("data", (d) => {
-        out += d;
-      });
-      child.stderr.on("data", (d) => {
-        err += d;
-      });
-      child.on("error", (e) => {
-        clearTimeout(timer);
-        reject(new Error("could not start claude CLI: " + e.message));
-      });
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        try {
-          const res = JSON.parse(out);
-          if (res.is_error) throw new Error("claude CLI error: " + String(res.result).slice(0, 120));
-          usage.calls++;
-          usage.inputTokens += res.usage?.input_tokens ?? 0;
-          usage.outputTokens += res.usage?.output_tokens ?? 0;
-          resolve2(o.parse(res.structured_output ?? parseJsonText(String(res.result ?? ""))));
-        } catch (e) {
-          reject(e instanceof Error && code === 0 ? e : new Error(`claude CLI exited ${code}: ${(err || out).slice(0, 160)}`));
-        }
-      });
-      child.stdin.end(o.prompt);
-    });
-  }
-  return {
-    usage,
-    async ask(o) {
-      try {
-        return await once2(o);
-      } catch {
-        return once2(o);
-      }
-    }
-  };
-}
-
-// src/config.ts
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join as join2 } from "node:path";
-var CONFIG_PATH = join2(homedir(), ".config/trust-gate/config.json");
-var DEFAULTS = {
-  enabled: true,
-  trigger: "scholarly",
-  runs: 3,
-  maxRevisions: 2,
-  model: "claude-sonnet-5-5",
-  effort: "low",
-  maxClaims: 12,
-  suggestions: 3,
-  envFile: ""
-};
-function parseEnvFile(text) {
-  const out = {};
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (!m) continue;
-    let v = m[2];
-    const q = v.match(/^(['"])(.*)\1$/);
-    if (q) v = q[2];
-    else v = v.replace(/\s+#.*$/, "");
-    out[m[1]] = v;
-  }
-  return out;
-}
-var num = (v, d, lo, hi) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d;
-};
-function loadConfig(env = process.env, path4 = CONFIG_PATH) {
-  let file2 = {};
-  if (existsSync(path4)) {
-    try {
-      file2 = JSON.parse(readFileSync(path4, "utf8"));
-    } catch {
-    }
-  }
-  const pick = (k) => env["TRUST_GATE_" + k.replace(/[A-Z]/g, (c) => "_" + c).toUpperCase()] ?? file2[k];
-  const envFile = String(pick("envFile") ?? DEFAULTS.envFile).replace(/^~(?=\/)/, homedir());
-  let fromFile = {};
-  if (envFile && existsSync(envFile)) {
-    try {
-      fromFile = parseEnvFile(readFileSync(envFile, "utf8"));
-    } catch {
-    }
-  }
-  const secret = (k) => {
-    const v = env[k] || fromFile[k] || "";
-    return /replace-me|^you@example/.test(v) ? "" : v;
-  };
-  const effort = String(pick("effort") ?? DEFAULTS.effort);
-  const trigger = String(pick("trigger") ?? DEFAULTS.trigger);
-  const enabled = pick("enabled");
-  const backend = String(pick("backend") ?? "auto");
-  return {
-    enabled: enabled === void 0 ? DEFAULTS.enabled : !/^(0|false|off|no)$/i.test(String(enabled)),
-    trigger: trigger === "off" ? "off" : "scholarly",
-    runs: num(pick("runs"), DEFAULTS.runs, 1, 7),
-    maxRevisions: num(pick("maxRevisions"), DEFAULTS.maxRevisions, 0, 5),
-    model: String(pick("model") ?? DEFAULTS.model),
-    effort: ["low", "medium", "high", "xhigh", "max"].includes(effort) ? effort : DEFAULTS.effort,
-    maxClaims: num(pick("maxClaims"), DEFAULTS.maxClaims, 1, 40),
-    suggestions: num(pick("suggestions"), DEFAULTS.suggestions, 0, 5),
-    backend: ["api", "cli"].includes(backend) ? backend : "auto",
-    claudeBin: String(pick("claudeBin") ?? "claude"),
-    envFile,
-    apiKey: secret("ANTHROPIC_API_KEY"),
-    ncbiEmail: secret("NCBI_EMAIL"),
-    ncbiApiKey: secret("NCBI_API_KEY"),
-    dataDir: String(env.CLAUDE_PLUGIN_DATA || join2(homedir(), ".local/share/trust-gate"))
-  };
-}
+// src/check.ts
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
 
 // src/vendor/trust-ledger/core/normalise.ts
 function normType(t) {
@@ -38787,122 +38598,6 @@ function judgeCandidates(s, arts) {
   };
 }
 
-// src/credible.ts
-function rankCited(score) {
-  const seen = /* @__PURE__ */ new Map();
-  for (const c of score.claims) {
-    for (const r of c.refs) {
-      if (seen.has(r.ref.id)) continue;
-      const chk = r.check;
-      const status = !chk ? "unchecked" : chk.status === "verified" ? "verified" + (chk.match === "close" ? " (close match)" : "") : chk.status.replace("_", " ");
-      seen.set(r.ref.id, {
-        id: r.ref.id,
-        label: [r.ref.authors, r.ref.year].filter(Boolean).join(" ") + (r.ref.title ? ', "' + r.ref.title.slice(0, 90) + '"' : ""),
-        type: r.type,
-        status,
-        credibility: weightOf(r.type) * checkMultiplier(chk)
-      });
-    }
-  }
-  return [...seen.values()].sort((a, b) => b.credibility - a.credibility);
-}
-function keywords(text) {
-  return Object.keys(titleTokens(text)).filter((w) => !/^\d+$/.test(w)).sort((a, b) => b.length - a.length);
-}
-async function suggestSources(claim, pubmed, n) {
-  if (n <= 0) return [];
-  const kw = keywords(claim);
-  if (kw.length < 2) return [];
-  const filt = " AND (systematic[sb] OR meta-analysis[pt])";
-  const queries = [
-    kw.slice(0, 4).join(" ") + filt,
-    kw.slice(0, 3).join(" ") + filt,
-    kw.slice(0, 2).join(" ") + filt,
-    [kw[0], kw[2]].filter(Boolean).join(" ") + filt,
-    [kw[1], kw[2]].filter(Boolean).join(" ") + filt
-  ];
-  let ids = [];
-  for (const q of queries) {
-    ids = await pubmed.search(q);
-    if (ids.length) break;
-  }
-  if (!ids.length) return [];
-  const arts = await pubmed.fetch(ids);
-  return arts.map((a) => {
-    const type = typeFromPubmed(a.types);
-    return { pmid: a.pmid, doi: a.doi, title: a.title, journal: a.journal, year: a.year, type, weight: weightOf(type) };
-  }).sort((a, b) => b.weight - a.weight || Number(b.year || 0) - Number(a.year || 0)).slice(0, n);
-}
-
-// src/vendor/trust-ledger/core/split-document.ts
-var CHUNK = 9e3;
-var MAX_BODY = 45e3;
-var MAX_REFS = 2e4;
-function splitDocument(input) {
-  const text = String(input || "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n");
-  const re2 = /^[ \t]*(?:\d+\.?\s*)?(references|reference list|bibliography|works cited|literature cited)[ \t]*:?[ \t]*$/gim;
-  let m;
-  let last = null;
-  while (m = re2.exec(text)) last = m;
-  let body = text, refs = "";
-  if (last && last.index > text.length * 0.3) {
-    body = text.slice(0, last.index);
-    refs = text.slice(last.index + last[0].length).trim();
-  }
-  const bodyChars = body.trim().length, truncated = body.length > MAX_BODY;
-  body = body.slice(0, MAX_BODY);
-  const chunks = [];
-  let cur = "";
-  const push = (p) => {
-    if (cur && cur.length + p.length + 2 > CHUNK) {
-      chunks.push(cur);
-      cur = "";
-    }
-    cur = cur ? cur + "\n\n" + p : p;
-  };
-  body.split(/\n\s*\n/).forEach((para) => {
-    let p = para.trim();
-    if (!p) return;
-    while (p.length > CHUNK) {
-      let cut = p.lastIndexOf(". ", CHUNK);
-      if (cut < CHUNK * 0.5) cut = CHUNK;
-      push(p.slice(0, cut + 1));
-      p = p.slice(cut + 1).trim();
-    }
-    push(p);
-  });
-  if (cur.trim()) chunks.push(cur);
-  return {
-    chunks,
-    refs: refs.slice(0, MAX_REFS),
-    hasRefs: !!refs,
-    bodyChars,
-    analysedChars: Math.min(bodyChars, MAX_BODY),
-    truncated
-  };
-}
-
-// src/detect.ts
-var DOI = /\b10\.\d{4,9}\/[^\s"'<>)\]]+/;
-var PMID = /\bPMID[:\s]*\d{4,9}\b|pubmed\.ncbi\.nlm\.nih\.gov\/\d+/i;
-var ET_AL = /\bet al\.?,?\s*\(?(?:19|20)\d{2}/;
-var AUTHOR_YEAR = /\(\s*[A-Z][A-Za-z'’-]+(?:\s+(?:and|&)\s+[A-Z][A-Za-z'’-]+)?(?:\s+et al\.?)?,?\s+(?:19|20)\d{2}[a-z]?\s*[);]/;
-var NUM_MARKER = /\[\d{1,3}(?:[,–-]\s*\d{1,3})*\]/;
-var REF_HEADING = /^[ \t#*_]*(?:\d+\.?\s*)?(references|reference list|bibliography|works cited|literature cited|sources|citations)[ \t*_]*:?[ \t*_]*$/im;
-function detectCitations(text) {
-  const reasons = [];
-  if (DOI.test(text)) reasons.push("doi");
-  if (PMID.test(text)) reasons.push("pmid");
-  if (ET_AL.test(text)) reasons.push("et-al");
-  if (AUTHOR_YEAR.test(text)) reasons.push("author-year");
-  if (NUM_MARKER.test(text) && REF_HEADING.test(text)) reasons.push("numbered-refs");
-  return { cited: reasons.length > 0, reasons };
-}
-function prepareAnswer(text) {
-  const t = text.replace(/```[\s\S]*?```/g, " ").replace(/^[ \t#*_]*(?:\d+\.?\s*)?(?:references|reference list|bibliography|works cited|literature cited|sources|citations)[ \t*_]*:?[ \t*_]*$/gim, "References");
-  return splitDocument(t);
-}
-
 // src/gate.ts
 var CITE_LABEL = {
   proper: "Properly cited",
@@ -38978,41 +38673,8 @@ function revisionPrompt(s, ranked, suggestions, attempt, max) {
   return lines.join("\n");
 }
 
-// src/ledger.ts
-import { appendFileSync, existsSync as existsSync2, mkdirSync, readFileSync as readFileSync2 } from "node:fs";
-import { dirname as dirname2 } from "node:path";
-var GENESIS = "0".repeat(64);
-function readLedger(path4) {
-  if (!existsSync2(path4)) return [];
-  return readFileSync2(path4, "utf8").split("\n").filter(Boolean).flatMap((l) => {
-    try {
-      return [JSON.parse(l)];
-    } catch {
-      return [];
-    }
-  });
-}
-function appendLedger(path4, e) {
-  mkdirSync(dirname2(path4), { recursive: true });
-  const all = readLedger(path4);
-  const last = all[all.length - 1];
-  const body = { ...e, i: last ? last.i + 1 : 0, prev: last ? last.hash : GENESIS };
-  const entry = { ...body, hash: hashOf(body) };
-  appendFileSync(path4, JSON.stringify(entry) + "\n", { mode: 384 });
-  return entry;
-}
-function verifyLedger(entries) {
-  let prev = GENESIS;
-  for (let k = 0; k < entries.length; k++) {
-    const { hash, ...body } = entries[k];
-    if (body.prev !== prev || hashOf(body) !== hash) return k;
-    prev = hash;
-  }
-  return -1;
-}
-
 // src/pipeline.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 // src/vendor/trust-ledger/core/beta.ts
 var LANCZOS = [
@@ -39225,6 +38887,93 @@ async function checkItems(srcs, pubmed, onStep) {
   return { checks, arts };
 }
 
+// src/vendor/trust-ledger/core/split-document.ts
+var CHUNK = 9e3;
+var MAX_BODY = 45e3;
+var MAX_REFS = 2e4;
+function splitDocument(input) {
+  const text = String(input || "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/ /g, " ").replace(/\n{3,}/g, "\n\n");
+  const re2 = /^[ \t]*(?:\d+\.?\s*)?(references|reference list|bibliography|works cited|literature cited)[ \t]*:?[ \t]*$/gim;
+  let m;
+  let last = null;
+  while (m = re2.exec(text)) last = m;
+  let body = text, refs = "";
+  if (last && last.index > text.length * 0.3) {
+    body = text.slice(0, last.index);
+    refs = text.slice(last.index + last[0].length).trim();
+  }
+  const bodyChars = body.trim().length, truncated = body.length > MAX_BODY;
+  body = body.slice(0, MAX_BODY);
+  const chunks = [];
+  let cur = "";
+  const push = (p) => {
+    if (cur && cur.length + p.length + 2 > CHUNK) {
+      chunks.push(cur);
+      cur = "";
+    }
+    cur = cur ? cur + "\n\n" + p : p;
+  };
+  body.split(/\n\s*\n/).forEach((para) => {
+    let p = para.trim();
+    if (!p) return;
+    while (p.length > CHUNK) {
+      let cut = p.lastIndexOf(". ", CHUNK);
+      if (cut < CHUNK * 0.5) cut = CHUNK;
+      push(p.slice(0, cut + 1));
+      p = p.slice(cut + 1).trim();
+    }
+    push(p);
+  });
+  if (cur.trim()) chunks.push(cur);
+  return {
+    chunks,
+    refs: refs.slice(0, MAX_REFS),
+    hasRefs: !!refs,
+    bodyChars,
+    analysedChars: Math.min(bodyChars, MAX_BODY),
+    truncated
+  };
+}
+
+// src/detect.ts
+var DOI = /\b10\.\d{4,9}\/[^\s"'<>)\]]+/;
+var PMID = /\bPMID[:\s]*\d{4,9}\b|pubmed\.ncbi\.nlm\.nih\.gov\/\d+/i;
+var ET_AL = /\bet al\.?,?\s*\(?(?:19|20)\d{2}/;
+var AUTHOR_YEAR = /\(\s*[A-Z][A-Za-z'’-]+(?:\s+(?:and|&)\s+[A-Z][A-Za-z'’-]+)?(?:\s+et al\.?)?,?\s+(?:19|20)\d{2}[a-z]?\s*[);]/;
+var NUM_MARKER = /\[\d{1,3}(?:[,–-]\s*\d{1,3})*\]/;
+var REF_HEADING = /^[ \t#*_]*(?:\d+\.?\s*)?(references|reference list|bibliography|works cited|literature cited|sources|citations)[ \t*_]*:?[ \t*_]*$/im;
+function detectCitations(text) {
+  const reasons = [];
+  if (DOI.test(text)) reasons.push("doi");
+  if (PMID.test(text)) reasons.push("pmid");
+  if (ET_AL.test(text)) reasons.push("et-al");
+  if (AUTHOR_YEAR.test(text)) reasons.push("author-year");
+  if (NUM_MARKER.test(text) && REF_HEADING.test(text)) reasons.push("numbered-refs");
+  return { cited: reasons.length > 0, reasons };
+}
+function prepareAnswer(text) {
+  return splitDocument(withBareHeadings(text));
+}
+var withBareHeadings = (text) => text.replace(/```[\s\S]*?```/g, " ").replace(/^[ \t#*_]*(?:\d+\.?\s*)?(?:references|reference list|bibliography|works cited|literature cited|sources|citations)[ \t*_]*:?[ \t*_]*$/gim, "References");
+function referenceList(text) {
+  const plain3 = withBareHeadings(text);
+  const strict = /^[ \t#*_]*(?:\d+\.?\s*)?(?:references|reference list|bibliography|works cited|literature cited)[ \t*_]*:?[ \t*_]*$/im;
+  if (!splitDocument(plain3).hasRefs && !strict.test(text)) return "";
+  return plain3.split(/^References$/m).slice(1).pop()?.trim() || "";
+}
+function splitReferences(list2, max = 6e3) {
+  const parts = [];
+  let rest = list2.trim();
+  while (rest.length > max) {
+    const head = rest.slice(0, max);
+    const cut = [/\n\s*\n/g, /\n(?=\s*(?:\[\d+\]|\d+[.)]|[-*•]|@\w+\s*\{))/g, new RegExp("(?<=[.\\d])\\n(?=\\p{Lu})", "gu"), /\n/g].map((re2) => [...head.matchAll(re2)].pop()?.index ?? -1).find((i) => i > max * 0.3) ?? max;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
 // src/prompts.ts
 var REF_TYPES = "systematic-review | peer-reviewed | government | preprint | book | news | blog | other";
 var REF_SHAPE = `{"references":[{"marker":"how the text cites it, such as [3] or 3. or Smith 2019","title":"title of the work","firstAuthor":"first author's surname only, or the organisation","year":2019,"venue":"journal, publisher or website","doi":"the DOI if one is written, otherwise empty","type":"` + REF_TYPES + '"}]}';
@@ -39398,7 +39147,14 @@ function createRegistry(opts = {}) {
   async function get(url, wait) {
     for (let attempt = 0; ; attempt++) {
       await wait();
-      const res = await doFetch(url, { signal: AbortSignal.timeout(1e4), redirect: "error", headers: { accept: "application/json", "user-agent": "trust-gate (https://github.com/amirbnash-star/trust-gate)" } });
+      let res;
+      try {
+        res = await doFetch(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 1e4), redirect: "error", headers: { accept: "application/json", "user-agent": "trust-gate (https://github.com/amirbnash-star/trust-gate)" } });
+      } catch (err) {
+        if (attempt) throw err;
+        await delay(opts.retryMs ?? 1500);
+        continue;
+      }
       if (res.ok) return res.json();
       if (res.status === 404) return null;
       if (attempt || res.status !== 429 && res.status < 500) throw new Error(`${url.host} returned ${res.status}`);
@@ -39420,10 +39176,11 @@ function createRegistry(opts = {}) {
       return list((await get(url, waitList))?.message?.items).map(fromCrossref);
     },
     async searchDatacite(r) {
-      const words = fold(r.title).join(" "), who = fold(r.authors)[0];
+      const all = wordsOf(noTex(r.title)), telling = all.filter((w) => new RegExp("^\\p{L}{4,}$", "u").test(w)).sort((a, b) => b.length - a.length).slice(0, 6);
+      const words = (telling.length > 1 ? telling : all).map(bothSpellings).join(" "), who = wordsOf(r.authors).map(bothSpellings)[0];
       const url = new URL("https://api.datacite.org/dois");
       url.searchParams.set("query", `titles.title:(${words})` + (who ? ` AND creators.name:(${who})` : ""));
-      url.searchParams.set("page[size]", "5");
+      url.searchParams.set("page[size]", "25");
       return list((await get(url, waitOne))?.data).map(fromDatacite);
     },
     async doiExists(doi) {
@@ -39432,9 +39189,15 @@ function createRegistry(opts = {}) {
   };
 }
 var fold = (s) => s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+var wordsOf = (s) => s.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+var bothSpellings = (w) => {
+  const bare = fold(w).join("");
+  return !bare || bare === w ? w : `(${w} OR ${bare})`;
+};
+var noTex = (s) => s.replace(/\\[a-zA-Z]+/g, " ");
 function matchRecord(r, rec) {
-  const main = rec.title.split(/[:?]\s/)[0];
-  if (Math.max(titleSim(r.title, rec.title).jaccard, titleSim(r.title, main).jaccard) < 0.75) return null;
+  const cites = noTex(r.title), title = noTex(rec.title), main = title.split(/[:?]\s/)[0];
+  if (Math.max(titleSim(cites, title).jaccard, titleSim(cites, main).jaccard) < 0.75) return null;
   const cited = fold(r.authors).filter((w) => w.length > 1 && w !== "et" && w !== "al");
   const known = new Set(rec.authors.flatMap(fold));
   if (cited.length && !cited.some((w) => known.has(w))) return null;
@@ -39449,6 +39212,7 @@ function typeOf(kind, quoted) {
   return q === "peer-reviewed" || q === "systematic-review" ? "other" : q;
 }
 var NO_DETAILS = "The citation gives no title or DOI to look up.";
+var NOT_LISTED = "Not in PubMed, Crossref or DataCite, which do not cover every book, report or web page.";
 var OTHER_AGENCY = "The DOI exists, but its details are not in Crossref or DataCite.";
 async function lookUp(r, reg, deadline) {
   const doi = cleanDoi(r.doi), hasTitle = Object.keys(titleTokens(r.title)).length > 0;
@@ -39495,11 +39259,17 @@ async function lookUp(r, reg, deadline) {
   }
   return plainCheck(failed ? { status: "error", reason: "registry-failed" } : { status: "not_found", candidates: 0 });
 }
-async function recheckNotFound(refs, checks, reg, budgetMs = 45e3) {
+async function recheckNotFound(refs, checks, reg, budgetMs = 45e3, all = false) {
   const deadline = Date.now() + budgetMs;
   const out = { ...checks }, abstracts = {};
-  await mapLimit(refs.filter((r) => checks[r.id]?.status === "not_found"), 3, async (r) => {
-    const res = await lookUp(r, reg, deadline);
+  const due = (c) => c?.status === "not_found" || all && (c?.status === "not_checked" || c?.status === "verified" && c.match === "close");
+  await mapLimit(refs.filter((r) => due(checks[r.id])), 3, async (r) => {
+    const before = checks[r.id], res = await lookUp(r, reg, deadline);
+    if (before.status === "verified" && !(res.check.status === "verified" && res.check.match === "exact")) return;
+    if (before.status === "not_checked" && res.check.status === "not_found" && r.type !== "preprint") {
+      out[r.id] = { status: "not_checked", reason: NOT_LISTED };
+      return;
+    }
     out[r.id] = res.check;
     if (res.abstract) abstracts[r.id] = res.abstract;
   });
@@ -39507,19 +39277,35 @@ async function recheckNotFound(refs, checks, reg, budgetMs = 45e3) {
 }
 
 // src/pipeline.ts
+var MAX_FILE_REFS = 150;
 var BATCH = 20;
+async function fileRefs(text, body, refsOnly, asker) {
+  const list2 = refsOnly ? text : referenceList(text);
+  const prompts = list2 ? splitReferences(list2).map(refsPrompt) : body.map(inlineRefsPrompt);
+  const parts = await Promise.all(prompts.map((prompt) => asker.ask({
+    prompt,
+    schema: REFS_SCHEMA,
+    parse: normaliseRefs
+  })));
+  const seen = /* @__PURE__ */ new Set();
+  return parts.flat().filter((r) => {
+    const key = [r.authors, r.year, r.title, r.doi].join("|").toLowerCase();
+    return !!list2 || !seen.has(key) && !!seen.add(key);
+  }).slice(0, MAX_FILE_REFS).map((r, i) => ({ ...r, id: "R" + (i + 1) }));
+}
 async function analyseAnswer(text, d) {
+  const { file: file2 } = d, docName = file2?.name ?? "AI answer";
   const split = prepareAnswer(text);
   const body = split.chunks.join("\n\n");
-  const refs = await d.asker.ask({
+  const refs = file2 ? await fileRefs(text, split.chunks, file2.refsOnly, d.asker) : await d.asker.ask({
     prompt: split.hasRefs ? refsPrompt(split.refs) : inlineRefsPrompt(body),
     schema: REFS_SCHEMA,
     parse: normaliseRefs
   });
   const hasRefs = split.hasRefs || refs.length > 0;
   const perChunk = Math.max(3, Math.ceil(d.maxClaims / Math.max(1, split.chunks.length)));
-  const claimLists = await Promise.all(split.chunks.map((chunk, ci) => d.asker.ask({
-    prompt: claimsPrompt("AI answer", chunk, ci, split.chunks.length, perChunk, refs, hasRefs),
+  const claimLists = await Promise.all((file2?.refsOnly ? [] : split.chunks).map((chunk, ci) => d.asker.ask({
+    prompt: claimsPrompt(docName, chunk, ci, split.chunks.length, perChunk, refs, hasRefs),
     schema: CLAIMS_SCHEMA,
     parse: (o) => normaliseClaims(o, refs)
   })));
@@ -39527,17 +39313,17 @@ async function analyseAnswer(text, d) {
   const used = new Set(claims.flatMap((c) => c.refs || []));
   const srcs = {};
   refs.forEach((r) => {
-    if (used.has(r.id)) srcs[r.id] = r;
+    if (file2 || used.has(r.id)) srcs[r.id] = r;
   });
   const { checks: pubmedChecks, arts } = Object.keys(srcs).length ? await checkItems(srcs, d.pubmed) : { checks: {}, arts: {} };
-  const { checks, abstracts } = await recheckNotFound(refs, pubmedChecks, d.registry);
+  const { checks, abstracts } = await (file2 ? recheckNotFound(refs, pubmedChecks, d.registry, file2.lookupsUntil - Date.now(), true) : recheckNotFound(refs, pubmedChecks, d.registry));
   const groups = [];
   for (let i = 0; i < claims.length; i += BATCH) groups.push(claims.slice(i, i + BATCH));
   const runs = [];
   const results = await Promise.allSettled(
     Array.from({ length: d.runs }, async (_, r) => {
       const verdicts = (await Promise.all(groups.map((g) => d.asker.ask({
-        prompt: reviewPrompt(refs, checks, g, r + 1, d.runs, randomUUID2().slice(0, 8), arts, abstracts),
+        prompt: reviewPrompt(refs, checks, g, r + 1, d.runs, randomUUID().slice(0, 8), arts, abstracts),
         schema: REVIEW_SCHEMA,
         parse: (o) => normaliseVerdicts(o, g)
       })))).flat();
@@ -39549,13 +39335,13 @@ async function analyseAnswer(text, d) {
   });
   if (claims.length && !runs.length) throw new Error("No review run finished.");
   const analysis = {
-    id: randomUUID2(),
+    id: randomUUID(),
     kind: "document",
     question: "",
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     doc: {
       file: {
-        name: "AI answer",
+        name: docName,
         size: text.length,
         type: "text/markdown",
         textHash: sha256(text),
@@ -39572,27 +39358,404 @@ async function analyseAnswer(text, d) {
   return { analysis, score: scoreDocument(analysis), arts, refs };
 }
 
-// src/state.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync } from "node:fs";
+// src/check.ts
+var READABLE = [".md", ".markdown", ".txt", ".bib"];
+var MAX_BYTES = 2e6;
+var MIN_CLAIMS = 30;
+var LOOKUP_MS = 4e5;
+var TITLE = "# Citation report: ";
+function refStatus(r, c) {
+  if (c?.status === "not_found") return "not_found";
+  if (c?.status !== "verified") return "unchecked";
+  const known = Object.keys(titleTokens(r.title)).length && Object.keys(titleTokens(c.title)).length;
+  return known && titleSim(r.title, c.title).overlap < 0.6 ? "differs" : "found";
+}
+var lookupFailed = (c) => !c || c.status === "error";
+var needsAttention = (c) => c.tier === "contested" || LOW_CITES.includes(c.cite);
+var md = (s) => String(s ?? "").replace(/\s+/g, " ").trim().replace(/[\\`*_[\]<>|]/g, "\\$&");
+var many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+var refName = (r) => [[r.authors, r.year].filter(Boolean).join(" "), r.title && `"${r.title}"`].filter(Boolean).join(", ");
+function link(c) {
+  if (c?.status !== "verified") return "";
+  const doi = cleanDoi(c.doi);
+  if (doi) return `<https://doi.org/${encodeURI(doi)}>`;
+  return c.pmid ? `<https://pubmed.ncbi.nlm.nih.gov/${c.pmid}/>` : "";
+}
+function buildReport(name, res, runsWanted, now = /* @__PURE__ */ new Date()) {
+  const { refs, score, analysis } = res;
+  const checks = analysis.checks?.[0]?.checks ?? {};
+  const file2 = analysis.doc.file;
+  const rows = refs.map((r) => ({ r, c: checks[r.id], s: refStatus(r, checks[r.id]) }));
+  const of = (s) => rows.filter((x) => x.s === s);
+  const bad = score.claims.filter(needsAttention);
+  const failed = rows.filter((x) => lookupFailed(x.c)).length;
+  const label = { found: "Found", differs: "Different title", not_found: "Not found", unchecked: "Not listed" };
+  const counts = [
+    `${many(refs.length, "reference")}: ${of("found").length} found, ${of("not_found").length} not found, ${of("differs").length} found under a different title, ${of("unchecked").length} could not be checked.`,
+    ...failed ? [`${many(failed, "lookup")} failed or ran out of time. Run the check again later to complete them.`] : [],
+    score.claims.length ? `${many(score.claims.length, "claim")} reviewed: ${bad.length} to look at.` : "No claims were reviewed."
+  ];
+  const out = [TITLE + md(name), "", `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, "", ...counts.map((x) => "- " + x), ""];
+  out.push("## Look at these first", "");
+  if (!of("not_found").length && !of("differs").length && !bad.length) out.push("Nothing was flagged.", "");
+  if (of("not_found").length) {
+    out.push("**References not found in PubMed, Crossref or DataCite.** Open the source yourself before you keep it: some real papers are in none of the three.", "");
+    of("not_found").forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}`));
+    out.push("");
+  }
+  if (of("differs").length) {
+    out.push("**References whose record has a different title.** The DOI or the title may be wrong, or the paper may not exist.", "");
+    of("differs").forEach(({ r, c }) => out.push(`- ${md(r.marker)} ${md(refName(r))}. The record says: "${md(c?.status === "verified" ? c.title : "")}" ${link(c)}`));
+    out.push("");
+  }
+  if (bad.length) {
+    out.push("**Claims to look at.**", "");
+    bad.forEach((c) => {
+      const why = [LOW_CITES.includes(c.cite) ? CITE_LABEL[c.cite] : "", c.tier === "contested" ? `${c.against} of ${many(c.votes.length, "reviewer")} contradicted it` : ""].filter(Boolean).join("; ");
+      out.push(`- ${md(c.quote || c.statement)} (${why}${c.refs.length ? "; cites " + c.refs.map((x) => md(x.ref.marker || x.ref.id)).join(", ") : ""})`);
+    });
+    out.push("");
+  }
+  if (rows.length) {
+    out.push("## All references", "", "| | Reference | Result | Record |", "|---|---|---|---|");
+    rows.forEach(({ r, c, s }) => out.push(`| ${md(r.marker)} | ${md(refName(r))} | ${lookupFailed(c) ? "Lookup failed" : label[s]} | ${link(c)} |`));
+    out.push("");
+  }
+  if (score.claims.length) {
+    out.push("## Claims reviewed", "", "Scores are out of 100, with a 90% band. How they are worked out: [README](https://github.com/amirbnash-star/trust-gate#how-the-score-works).", "", "| Claim | Score | Citation |", "|---|---|---|");
+    const p = (x) => Math.round(x * 100);
+    score.claims.forEach((c) => out.push(`| ${md(c.statement)} | ${p(c.mean)} (${p(c.lo)}\u2013${p(c.hi)}) | ${CITE_LABEL[c.cite]} |`));
+    out.push("");
+  }
+  out.push("## What this does not cover", "");
+  if (!refs.length) out.push('- **No references were read from this file.** If it has some, check that the list sits under a "References" heading.');
+  if (refs.length >= MAX_FILE_REFS) out.push(`- **Only the first ${MAX_FILE_REFS} references were checked.**`);
+  if (file2.truncated && score.claims.length) out.push(`- **Long file: claims come from the first ${file2.analysedChars.toLocaleString("en")} of ${file2.bodyChars.toLocaleString("en")} characters of the text.**`);
+  if (score.claims.length && score.N < runsWanted) out.push(`- **Only ${score.N} of ${runsWanted} reviewer runs finished**, so the claim scores are less certain.`);
+  if (score.claims.length) out.push("- Claims are a selection of the main ones, not every sentence. Reviewers are AI models reading abstracts, not full papers.");
+  out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right, or that the paper has not been retracted.');
+  out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', "");
+  return { report: out.join("\n"), summary: counts.join("\n") };
+}
+async function checkFile(path4, cfg, s) {
+  if (!path4) throw new Error("give the path of a .md, .txt or .bib file.");
+  const full = resolve(path4), name = basename(full), ext = extname(full).toLowerCase();
+  if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`there is no file at ${full}.`);
+  if (!READABLE.includes(ext)) {
+    throw new Error(`it reads .md, .txt and .bib files, not ${ext || "files without an extension"}. ` + (ext === ".tex" ? "Check your .bib file instead, or convert the paper first: pandoc paper.tex --citeproc --bibliography=refs.bib -t plain -o paper.txt" : ext === ".pdf" ? "Convert it first: pdftotext paper.pdf paper.txt" : "Convert it first, for example: pandoc paper.docx -t plain -o paper.txt"));
+  }
+  if (statSync(full).size > MAX_BYTES) throw new Error("the file is over 2 MB.");
+  const text = readFileSync(full, "utf8");
+  if (!text.trim()) throw new Error("the file is empty.");
+  if (cfg.backend === "api" && !cfg.apiKey) throw new Error('"backend" is set to "api" but no ANTHROPIC_API_KEY was found. Set "backend" to "auto" to use your Claude Code login.');
+  const target = join(dirname(full), name + ".citation-report.md");
+  if (existsSync(target) && !readFileSync(target, "utf8").startsWith(TITLE)) throw new Error(`${target} exists and is not a Trust Gate report. Move it first.`);
+  const res = await analyseAnswer(text, {
+    ...s,
+    runs: cfg.runs,
+    maxClaims: Math.max(MIN_CLAIMS, cfg.maxClaims),
+    file: { name, refsOnly: ext === ".bib", lookupsUntil: Date.now() + LOOKUP_MS }
+  });
+  const { report: report2, summary } = buildReport(name, res, cfg.runs);
+  writeFileSync(target, report2, { mode: 384 });
+  return `${summary}
+Report: ${target}`;
+}
+
+// src/claude.ts
+init_sdk();
+import { spawn as spawn2 } from "node:child_process";
+import { tmpdir } from "node:os";
+var SYSTEM = "You are a careful research assistant helping check the evidence behind an AI-written answer. Reply with JSON only.";
+function parseJsonText(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("Claude did not return JSON.");
+    return JSON.parse(m[0]);
+  }
+}
+function createAsker(apiKey, model, effort) {
+  const client = new Anthropic({ apiKey, maxRetries: 3, timeout: 12e4 });
+  const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+  async function once2(o) {
+    const msg = await client.beta.messages.create({
+      model,
+      max_tokens: o.maxTokens ?? 8e3,
+      system: SYSTEM,
+      messages: [{ role: "user", content: o.prompt }],
+      output_config: { effort, format: { type: "json_schema", schema: o.schema } },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default"
+    });
+    usage.calls++;
+    usage.inputTokens += (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0);
+    usage.outputTokens += msg.usage?.output_tokens ?? 0;
+    if (msg.stop_reason === "refusal") throw new Error("Claude declined to review this answer.");
+    const text = msg.content.flatMap((b) => b.type === "text" ? [b.text ?? ""] : []).join("");
+    return o.parse(parseJsonText(text));
+  }
+  return {
+    usage,
+    async ask(o) {
+      try {
+        return await once2(o);
+      } catch (err) {
+        if (err instanceof Anthropic.APIError) throw err;
+        return once2(o);
+      }
+    }
+  };
+}
+function createCliAsker(model, bin = "claude", timeoutMs = 15e4) {
+  const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+  function once2(o) {
+    const args = [
+      "-p",
+      "--setting-sources",
+      "project",
+      "--strict-mcp-config",
+      "--tools",
+      "",
+      "--disable-slash-commands",
+      "--no-session-persistence",
+      "--model",
+      model,
+      "--output-format",
+      "json",
+      "--system-prompt",
+      SYSTEM,
+      "--json-schema",
+      JSON.stringify(o.schema)
+    ];
+    return new Promise((resolve3, reject) => {
+      const child = spawn2(bin, args, {
+        cwd: tmpdir(),
+        env: { ...process.env, TRUST_GATE_CHILD: "1" },
+        stdio: ["pipe", "pipe", "pipe"]
+      });
+      let out = "", err = "";
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        reject(new Error("claude CLI timed out"));
+      }, timeoutMs);
+      child.stdout.on("data", (d) => {
+        out += d;
+      });
+      child.stderr.on("data", (d) => {
+        err += d;
+      });
+      child.on("error", (e) => {
+        clearTimeout(timer);
+        reject(new Error("could not start claude CLI: " + e.message));
+      });
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        try {
+          const res = JSON.parse(out);
+          if (res.is_error) throw new Error("claude CLI error: " + String(res.result).slice(0, 120));
+          usage.calls++;
+          usage.inputTokens += res.usage?.input_tokens ?? 0;
+          usage.outputTokens += res.usage?.output_tokens ?? 0;
+          resolve3(o.parse(res.structured_output ?? parseJsonText(String(res.result ?? ""))));
+        } catch (e) {
+          reject(e instanceof Error && code === 0 ? e : new Error(`claude CLI exited ${code}: ${(err || out).slice(0, 160)}`));
+        }
+      });
+      child.stdin.end(o.prompt);
+    });
+  }
+  return {
+    usage,
+    async ask(o) {
+      try {
+        return await once2(o);
+      } catch {
+        return once2(o);
+      }
+    }
+  };
+}
+
+// src/config.ts
+import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
+import { homedir } from "node:os";
 import { join as join3 } from "node:path";
-var file = (dir, session) => join3(dir, "state", session.replace(/[^A-Za-z0-9_-]/g, "_") + ".json");
+var CONFIG_PATH = join3(homedir(), ".config/trust-gate/config.json");
+var DEFAULTS = {
+  enabled: true,
+  trigger: "scholarly",
+  runs: 3,
+  maxRevisions: 2,
+  model: "claude-sonnet-5-5",
+  effort: "low",
+  maxClaims: 12,
+  suggestions: 3,
+  envFile: ""
+};
+function parseEnvFile(text) {
+  const out = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (!m) continue;
+    let v = m[2];
+    const q = v.match(/^(['"])(.*)\1$/);
+    if (q) v = q[2];
+    else v = v.replace(/\s+#.*$/, "");
+    out[m[1]] = v;
+  }
+  return out;
+}
+var num = (v, d, lo, hi) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d;
+};
+function loadConfig(env = process.env, path4 = CONFIG_PATH) {
+  let file2 = {};
+  if (existsSync2(path4)) {
+    try {
+      file2 = JSON.parse(readFileSync2(path4, "utf8"));
+    } catch {
+    }
+  }
+  const pick = (k) => env["TRUST_GATE_" + k.replace(/[A-Z]/g, (c) => "_" + c).toUpperCase()] ?? file2[k];
+  const envFile = String(pick("envFile") ?? DEFAULTS.envFile).replace(/^~(?=\/)/, homedir());
+  let fromFile = {};
+  if (envFile && existsSync2(envFile)) {
+    try {
+      fromFile = parseEnvFile(readFileSync2(envFile, "utf8"));
+    } catch {
+    }
+  }
+  const secret = (k) => {
+    const v = env[k] || fromFile[k] || "";
+    return /replace-me|^you@example/.test(v) ? "" : v;
+  };
+  const effort = String(pick("effort") ?? DEFAULTS.effort);
+  const trigger = String(pick("trigger") ?? DEFAULTS.trigger);
+  const enabled = pick("enabled");
+  const backend = String(pick("backend") ?? "auto");
+  return {
+    enabled: enabled === void 0 ? DEFAULTS.enabled : !/^(0|false|off|no)$/i.test(String(enabled)),
+    trigger: trigger === "off" ? "off" : "scholarly",
+    runs: num(pick("runs"), DEFAULTS.runs, 1, 7),
+    maxRevisions: num(pick("maxRevisions"), DEFAULTS.maxRevisions, 0, 5),
+    model: String(pick("model") ?? DEFAULTS.model),
+    effort: ["low", "medium", "high", "xhigh", "max"].includes(effort) ? effort : DEFAULTS.effort,
+    maxClaims: num(pick("maxClaims"), DEFAULTS.maxClaims, 1, 40),
+    suggestions: num(pick("suggestions"), DEFAULTS.suggestions, 0, 5),
+    backend: ["api", "cli"].includes(backend) ? backend : "auto",
+    claudeBin: String(pick("claudeBin") ?? "claude"),
+    envFile,
+    apiKey: secret("ANTHROPIC_API_KEY"),
+    ncbiEmail: secret("NCBI_EMAIL"),
+    ncbiApiKey: secret("NCBI_API_KEY"),
+    dataDir: String(env.CLAUDE_PLUGIN_DATA || join3(homedir(), ".local/share/trust-gate"))
+  };
+}
+
+// src/credible.ts
+function rankCited(score) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const c of score.claims) {
+    for (const r of c.refs) {
+      if (seen.has(r.ref.id)) continue;
+      const chk = r.check;
+      const status = !chk ? "unchecked" : chk.status === "verified" ? "verified" + (chk.match === "close" ? " (close match)" : "") : chk.status.replace("_", " ");
+      seen.set(r.ref.id, {
+        id: r.ref.id,
+        label: [r.ref.authors, r.ref.year].filter(Boolean).join(" ") + (r.ref.title ? ', "' + r.ref.title.slice(0, 90) + '"' : ""),
+        type: r.type,
+        status,
+        credibility: weightOf(r.type) * checkMultiplier(chk)
+      });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.credibility - a.credibility);
+}
+function keywords(text) {
+  return Object.keys(titleTokens(text)).filter((w) => !/^\d+$/.test(w)).sort((a, b) => b.length - a.length);
+}
+async function suggestSources(claim, pubmed, n) {
+  if (n <= 0) return [];
+  const kw = keywords(claim);
+  if (kw.length < 2) return [];
+  const filt = " AND (systematic[sb] OR meta-analysis[pt])";
+  const queries = [
+    kw.slice(0, 4).join(" ") + filt,
+    kw.slice(0, 3).join(" ") + filt,
+    kw.slice(0, 2).join(" ") + filt,
+    [kw[0], kw[2]].filter(Boolean).join(" ") + filt,
+    [kw[1], kw[2]].filter(Boolean).join(" ") + filt
+  ];
+  let ids = [];
+  for (const q of queries) {
+    ids = await pubmed.search(q);
+    if (ids.length) break;
+  }
+  if (!ids.length) return [];
+  const arts = await pubmed.fetch(ids);
+  return arts.map((a) => {
+    const type = typeFromPubmed(a.types);
+    return { pmid: a.pmid, doi: a.doi, title: a.title, journal: a.journal, year: a.year, type, weight: weightOf(type) };
+  }).sort((a, b) => b.weight - a.weight || Number(b.year || 0) - Number(a.year || 0)).slice(0, n);
+}
+
+// src/ledger.ts
+import { appendFileSync, existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3 } from "node:fs";
+import { dirname as dirname3 } from "node:path";
+var GENESIS = "0".repeat(64);
+function readLedger(path4) {
+  if (!existsSync3(path4)) return [];
+  return readFileSync3(path4, "utf8").split("\n").filter(Boolean).flatMap((l) => {
+    try {
+      return [JSON.parse(l)];
+    } catch {
+      return [];
+    }
+  });
+}
+function appendLedger(path4, e) {
+  mkdirSync(dirname3(path4), { recursive: true });
+  const all = readLedger(path4);
+  const last = all[all.length - 1];
+  const body = { ...e, i: last ? last.i + 1 : 0, prev: last ? last.hash : GENESIS };
+  const entry = { ...body, hash: hashOf(body) };
+  appendFileSync(path4, JSON.stringify(entry) + "\n", { mode: 384 });
+  return entry;
+}
+function verifyLedger(entries) {
+  let prev = GENESIS;
+  for (let k = 0; k < entries.length; k++) {
+    const { hash, ...body } = entries[k];
+    if (body.prev !== prev || hashOf(body) !== hash) return k;
+    prev = hash;
+  }
+  return -1;
+}
+
+// src/state.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join4 } from "node:path";
+var file = (dir, session) => join4(dir, "state", session.replace(/[^A-Za-z0-9_-]/g, "_") + ".json");
 function getBlocks(dir, session, turn) {
   const f = file(dir, session);
-  if (!existsSync3(f)) return 0;
+  if (!existsSync4(f)) return 0;
   try {
-    const s = JSON.parse(readFileSync3(f, "utf8"));
+    const s = JSON.parse(readFileSync4(f, "utf8"));
     return s.turn === turn ? s.blocks : 0;
   } catch {
     return 0;
   }
 }
 function setBlocks(dir, session, turn, blocks) {
-  mkdirSync2(join3(dir, "state"), { recursive: true });
-  writeFileSync(file(dir, session), JSON.stringify({ turn, blocks }), { mode: 384 });
+  mkdirSync2(join4(dir, "state"), { recursive: true });
+  writeFileSync2(file(dir, session), JSON.stringify({ turn, blocks }), { mode: 384 });
 }
 
 // src/transcript.ts
-import { readFileSync as readFileSync4 } from "node:fs";
+import { readFileSync as readFileSync5 } from "node:fs";
 function textBlocks(content) {
   if (typeof content === "string") return [content];
   if (!Array.isArray(content)) return [];
@@ -39604,6 +39767,10 @@ function isPrompt(l) {
   if (typeof c === "string") return true;
   return Array.isArray(c) && c.some((b) => b?.type === "text") && !c.some((b) => b?.type === "tool_result");
 }
+var OWN_COMMAND = /trust-gate\.mjs["']?\s+--(?:check|report)\b/;
+var runsTrustGate = (content) => Array.isArray(content) && content.some(
+  (b) => b?.type === "tool_use" && OWN_COMMAND.test(String(b.input?.command ?? ""))
+);
 var FEEDBACK_MARK = "Trust Gate";
 function readTurn(jsonl) {
   const lines = [];
@@ -39624,23 +39791,25 @@ function readTurn(jsonl) {
   }
   const key = start >= 0 ? lines[start].uuid || "line-" + start : "none";
   const parts = [];
-  let latestFrom = 0;
+  let latestFrom = 0, ranTrustGate = false;
   for (let i = start + 1; i < lines.length; i++) {
     const l = lines[i];
-    if (l.message?.role === "assistant") parts.push(...textBlocks(l.message.content));
-    else if (l.message?.role === "user" && textBlocks(l.message.content).join("").includes(FEEDBACK_MARK)) latestFrom = parts.length;
+    if (l.message?.role === "assistant") {
+      parts.push(...textBlocks(l.message.content));
+      ranTrustGate ||= runsTrustGate(l.message.content);
+    } else if (l.message?.role === "user" && textBlocks(l.message.content).join("").includes(FEEDBACK_MARK)) latestFrom = parts.length;
   }
-  return { key, text: parts.join("\n\n").trim(), latest: parts.slice(latestFrom).join("\n\n").trim() };
+  return { key, text: parts.join("\n\n").trim(), latest: parts.slice(latestFrom).join("\n\n").trim(), ranTrustGate };
 }
-var readTurnFile = (path4) => readTurn(readFileSync4(path4, "utf8"));
+var readTurnFile = (path4) => readTurn(readFileSync5(path4, "utf8"));
 
 // src/main.ts
 var useApi = (cfg) => cfg.backend === "api" || cfg.backend === "auto" && !!cfg.apiKey;
-function makeServices(cfg) {
+function makeServices(cfg, registryTimeoutMs) {
   return {
     asker: useApi(cfg) ? createAsker(cfg.apiKey, cfg.model, cfg.effort) : createCliAsker(cfg.model, cfg.claudeBin),
     pubmed: createEutils({ email: cfg.ncbiEmail || void 0, apiKey: cfg.ncbiApiKey || void 0 }),
-    registry: createRegistry()
+    registry: createRegistry({ timeoutMs: registryTimeoutMs })
   };
 }
 var withTimeout2 = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`timed out after ${Math.round(ms / 1e3)}s`)), ms).unref())]);
@@ -39650,6 +39819,7 @@ async function runGate(input, cfg, services = makeServices, timeoutMs = 27e4) {
   if (input.transcript_path) {
     try {
       const turn = readTurnFile(input.transcript_path);
+      if (turn.ranTrustGate) return null;
       turnKey = turn.key;
       text = turn.latest || turn.text;
     } catch {
@@ -39658,7 +39828,7 @@ async function runGate(input, cfg, services = makeServices, timeoutMs = 27e4) {
   if (!text && input.last_assistant_message) text = input.last_assistant_message;
   if (!text || !detectCitations(text).cited) return null;
   const session = input.session_id || "unknown";
-  const ledgerPath = join4(cfg.dataDir, "ledger.jsonl");
+  const ledgerPath = join5(cfg.dataDir, "ledger.jsonl");
   const answerHash = sha256(text);
   if (cfg.backend === "api" && !cfg.apiKey) {
     return { systemMessage: `Trust Gate: this answer cites sources but could not be scored, because backend is "api" and no ANTHROPIC_API_KEY was found (looked in the environment${cfg.envFile ? " and " + cfg.envFile : ""}). Set "envFile" in ${CONFIG_PATH}, or set "backend" to "auto".` };
@@ -39737,7 +39907,7 @@ ${sum2.low.length} low-value claim(s): sending the answer back for revision ${at
   }
 }
 function report(cfg, n) {
-  const entries = readLedger(join4(cfg.dataDir, "ledger.jsonl"));
+  const entries = readLedger(join5(cfg.dataDir, "ledger.jsonl"));
   const bad = verifyLedger(entries);
   const out = [
     `Trust Gate ledger: ${entries.length} entries, chain ${bad < 0 ? "intact" : "BROKEN at entry " + bad}`,
@@ -39761,6 +39931,16 @@ async function cli() {
     console.log(report(cfg, Number(process.argv[i + 1]) || 10));
     return;
   }
+  const c = process.argv.indexOf("--check");
+  if (c >= 0) {
+    try {
+      console.log(await withTimeout2(checkFile(process.argv[c + 1] ?? "", cfg, makeServices(cfg, 3e4)), 57e4));
+    } catch (err) {
+      console.log(`Trust Gate could not check this file: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   let input = {};
   try {
     input = JSON.parse(await readStdin());
@@ -39770,7 +39950,7 @@ async function cli() {
   if (out) process.stdout.write(JSON.stringify(out));
 }
 if (process.env.TRUST_GATE_NO_CLI !== "1") {
-  cli().then(() => process.exit(0), (err) => {
+  cli().then(() => process.exit(), (err) => {
     process.stdout.write(JSON.stringify({ systemMessage: "Trust Gate failed: " + String(err).slice(0, 160) }));
     process.exit(0);
   });

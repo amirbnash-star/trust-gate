@@ -1,0 +1,137 @@
+/* Checks a whole file (a draft paper, or a bibliography) and saves a Markdown report next to it.
+ * Nothing is written to the decision log: a draft's claims stay in the report. */
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { cleanDoi } from '@/core/normalise';
+import { titleSim, titleTokens } from '@/core/pubmed-match';
+import type { DocRef, SourceCheck } from '@/core/types';
+import type { ScoredDocClaim } from '@/core/score-document';
+import type { Config } from './config';
+import { CITE_LABEL, LOW_CITES } from './gate';
+import { analyseAnswer, MAX_FILE_REFS, type AnswerResult } from './pipeline';
+import type { Services } from './main';
+
+const READABLE = ['.md', '.markdown', '.txt', '.bib'];
+const MAX_BYTES = 2_000_000;
+/** More than a chat answer's 12: a paper makes more claims. */
+const MIN_CLAIMS = 30;
+const LOOKUP_MS = 400_000;
+const TITLE = '# Citation report: ';
+
+export type RefStatus = 'found' | 'differs' | 'not_found' | 'unchecked';
+
+/** What the report says about one reference. "differs" is a real record under a clearly different title:
+ * often a real DOI attached to a made-up paper. */
+export function refStatus(r: DocRef, c: SourceCheck | undefined): RefStatus {
+  if (c?.status === 'not_found') return 'not_found';
+  if (c?.status !== 'verified') return 'unchecked';
+  const known = Object.keys(titleTokens(r.title)).length && Object.keys(titleTokens(c.title)).length;
+  return known && titleSim(r.title, c.title).overlap < 0.6 ? 'differs' : 'found';
+}
+
+/** A lookup that broke down, as opposed to one that came back empty: worth another try. */
+const lookupFailed = (c: SourceCheck | undefined) => !c || c.status === 'error';
+
+const needsAttention = (c: ScoredDocClaim) => c.tier === 'contested' || LOW_CITES.includes(c.cite);
+
+/** Text from the draft or a registry, made safe to place in a Markdown line or table cell. */
+const md = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim().replace(/[\\`*_[\]<>|]/g, '\\$&');
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const refName = (r: DocRef) => [[r.authors, r.year].filter(Boolean).join(' '), r.title && `"${r.title}"`].filter(Boolean).join(', ');
+
+function link(c: SourceCheck | undefined): string {
+  if (c?.status !== 'verified') return '';
+  const doi = cleanDoi(c.doi);
+  if (doi) return `<https://doi.org/${encodeURI(doi)}>`;
+  return c.pmid ? `<https://pubmed.ncbi.nlm.nih.gov/${c.pmid}/>` : '';
+}
+
+export function buildReport(name: string, res: AnswerResult, runsWanted: number, now = new Date()): { report: string; summary: string } {
+  const { refs, score, analysis } = res;
+  const checks = analysis.checks?.[0]?.checks ?? {};
+  const file = analysis.doc.file;
+  const rows = refs.map((r) => ({ r, c: checks[r.id], s: refStatus(r, checks[r.id]) }));
+  const of = (s: RefStatus) => rows.filter((x) => x.s === s);
+  const bad = score.claims.filter(needsAttention);
+  const failed = rows.filter((x) => lookupFailed(x.c)).length;
+  const label: Record<RefStatus, string> = { found: 'Found', differs: 'Different title', not_found: 'Not found', unchecked: 'Not listed' };
+
+  const counts = [
+    `${many(refs.length, 'reference')}: ${of('found').length} found, ${of('not_found').length} not found, ${of('differs').length} found under a different title, ${of('unchecked').length} could not be checked.`,
+    ...(failed ? [`${many(failed, 'lookup')} failed or ran out of time. Run the check again later to complete them.`] : []),
+    score.claims.length ? `${many(score.claims.length, 'claim')} reviewed: ${bad.length} to look at.` : 'No claims were reviewed.',
+  ];
+  const out = [TITLE + md(name), '', `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, '', ...counts.map((x) => '- ' + x), ''];
+
+  out.push('## Look at these first', '');
+  if (!of('not_found').length && !of('differs').length && !bad.length) out.push('Nothing was flagged.', '');
+  if (of('not_found').length) {
+    out.push('**References not found in PubMed, Crossref or DataCite.** Open the source yourself before you keep it: some real papers are in none of the three.', '');
+    of('not_found').forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}`));
+    out.push('');
+  }
+  if (of('differs').length) {
+    out.push('**References whose record has a different title.** The DOI or the title may be wrong, or the paper may not exist.', '');
+    of('differs').forEach(({ r, c }) => out.push(`- ${md(r.marker)} ${md(refName(r))}. The record says: "${md(c?.status === 'verified' ? c.title : '')}" ${link(c)}`));
+    out.push('');
+  }
+  if (bad.length) {
+    out.push('**Claims to look at.**', '');
+    bad.forEach((c) => {
+      const why = [LOW_CITES.includes(c.cite) ? CITE_LABEL[c.cite] : '', c.tier === 'contested' ? `${c.against} of ${many(c.votes.length, 'reviewer')} contradicted it` : ''].filter(Boolean).join('; ');
+      out.push(`- ${md(c.quote || c.statement)} (${why}${c.refs.length ? '; cites ' + c.refs.map((x) => md(x.ref.marker || x.ref.id)).join(', ') : ''})`);
+    });
+    out.push('');
+  }
+
+  if (rows.length) {
+    out.push('## All references', '', '| | Reference | Result | Record |', '|---|---|---|---|');
+    rows.forEach(({ r, c, s }) => out.push(`| ${md(r.marker)} | ${md(refName(r))} | ${lookupFailed(c) ? 'Lookup failed' : label[s]} | ${link(c)} |`));
+    out.push('');
+  }
+  if (score.claims.length) {
+    out.push('## Claims reviewed', '', 'Scores are out of 100, with a 90% band. How they are worked out: [README](https://github.com/amirbnash-star/trust-gate#how-the-score-works).', '', '| Claim | Score | Citation |', '|---|---|---|');
+    const p = (x: number) => Math.round(x * 100);
+    score.claims.forEach((c) => out.push(`| ${md(c.statement)} | ${p(c.mean)} (${p(c.lo)}–${p(c.hi)}) | ${CITE_LABEL[c.cite]} |`));
+    out.push('');
+  }
+
+  out.push('## What this does not cover', '');
+  if (!refs.length) out.push('- **No references were read from this file.** If it has some, check that the list sits under a "References" heading.');
+  if (refs.length >= MAX_FILE_REFS) out.push(`- **Only the first ${MAX_FILE_REFS} references were checked.**`);
+  if (file.truncated && score.claims.length) out.push(`- **Long file: claims come from the first ${file.analysedChars.toLocaleString('en')} of ${file.bodyChars.toLocaleString('en')} characters of the text.**`);
+  if (score.claims.length && score.N < runsWanted) out.push(`- **Only ${score.N} of ${runsWanted} reviewer runs finished**, so the claim scores are less certain.`);
+  if (score.claims.length) out.push('- Claims are a selection of the main ones, not every sentence. Reviewers are AI models reading abstracts, not full papers.');
+  out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right, or that the paper has not been retracted.');
+  out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', '');
+
+  return { report: out.join('\n'), summary: counts.join('\n') };
+}
+
+/** Checks `path`, writes the report and returns a short summary for the terminal. */
+export async function checkFile(path: string, cfg: Config, s: Services): Promise<string> {
+  if (!path) throw new Error('give the path of a .md, .txt or .bib file.');
+  const full = resolve(path), name = basename(full), ext = extname(full).toLowerCase();
+  if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`there is no file at ${full}.`);
+  if (!READABLE.includes(ext)) {
+    throw new Error(`it reads .md, .txt and .bib files, not ${ext || 'files without an extension'}. `
+      + (ext === '.tex' ? 'Check your .bib file instead, or convert the paper first: pandoc paper.tex --citeproc --bibliography=refs.bib -t plain -o paper.txt'
+        : ext === '.pdf' ? 'Convert it first: pdftotext paper.pdf paper.txt' : 'Convert it first, for example: pandoc paper.docx -t plain -o paper.txt'));
+  }
+  if (statSync(full).size > MAX_BYTES) throw new Error('the file is over 2 MB.');
+  const text = readFileSync(full, 'utf8');
+  if (!text.trim()) throw new Error('the file is empty.');
+  if (cfg.backend === 'api' && !cfg.apiKey) throw new Error('"backend" is set to "api" but no ANTHROPIC_API_KEY was found. Set "backend" to "auto" to use your Claude Code login.');
+
+  const target = join(dirname(full), name + '.citation-report.md');
+  // Checking again replaces an earlier report, but never a file that isn't one.
+  if (existsSync(target) && !readFileSync(target, 'utf8').startsWith(TITLE)) throw new Error(`${target} exists and is not a Trust Gate report. Move it first.`);
+
+  const res = await analyseAnswer(text, {
+    ...s, runs: cfg.runs, maxClaims: Math.max(MIN_CLAIMS, cfg.maxClaims),
+    file: { name, refsOnly: ext === '.bib', lookupsUntil: Date.now() + LOOKUP_MS },
+  });
+  const { report, summary } = buildReport(name, res, cfg.runs);
+  writeFileSync(target, report, { mode: 0o600 });
+  return `${summary}\nReport: ${target}`;
+}

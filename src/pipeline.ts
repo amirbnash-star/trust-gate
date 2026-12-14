@@ -9,7 +9,7 @@ import type { DocClaim, DocRef, DocRun, DocumentAnalysis, SourceCheck } from '@/
 import { checkItems } from '@/server/pubmed/check';
 import type { PubMedClient } from '@/server/pubmed/eutils';
 import type { Asker } from './claude';
-import { prepareAnswer } from './detect';
+import { prepareAnswer, referenceList, splitReferences } from './detect';
 import {
   CLAIMS_SCHEMA, REFS_SCHEMA, REVIEW_SCHEMA, claimsPrompt, inlineRefsPrompt, normaliseClaims, normaliseRefs,
   normaliseVerdicts, refsPrompt, reviewPrompt,
@@ -22,7 +22,18 @@ export interface Deps {
   registry: RegistryClient;
   runs: number;
   maxClaims: number;
+  /** Set for a file rather than a chat answer: check every reference, not only those behind the scored claims. */
+  file?: {
+    name: string;
+    /** The file is only a bibliography: there are no claims to score. */
+    refsOnly: boolean;
+    /** When to stop looking references up (epoch ms). What is left counts as unchecked. */
+    lookupsUntil: number;
+  };
 }
+
+/** References kept from one file. */
+export const MAX_FILE_REFS = 150;
 
 export interface AnswerResult {
   analysis: DocumentAnalysis;
@@ -33,12 +44,31 @@ export interface AnswerResult {
 
 const BATCH = 20;
 
+/** Every reference in a file. Long lists are read in parts, so no single reply gets cut off. */
+async function fileRefs(text: string, body: string[], refsOnly: boolean, asker: Asker): Promise<DocRef[]> {
+  const list = refsOnly ? text : referenceList(text);
+  const prompts = list ? splitReferences(list).map(refsPrompt) : body.map(inlineRefsPrompt);
+  const parts = await Promise.all(prompts.map((prompt) => asker.ask({
+    prompt, schema: REFS_SCHEMA as unknown as Record<string, unknown>, parse: normaliseRefs,
+  })));
+  const seen = new Set<string>();
+  return parts.flat()
+    .filter((r) => {
+      // Inline citations recur from part to part; entries of a reference list are kept as they are.
+      const key = [r.authors, r.year, r.title, r.doi].join('|').toLowerCase();
+      return !!list || (!seen.has(key) && !!seen.add(key));
+    })
+    .slice(0, MAX_FILE_REFS)
+    .map((r, i) => ({ ...r, id: 'R' + (i + 1) }));
+}
+
 export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult> {
+  const { file } = d, docName = file?.name ?? 'AI answer';
   const split = prepareAnswer(text);
   const body = split.chunks.join('\n\n');
 
   // 1. References: from the reference list if there is one, otherwise the inline citations.
-  const refs = await d.asker.ask({
+  const refs = file ? await fileRefs(text, split.chunks, file.refsOnly, d.asker) : await d.asker.ask({
     prompt: split.hasRefs ? refsPrompt(split.refs) : inlineRefsPrompt(body),
     schema: REFS_SCHEMA as unknown as Record<string, unknown>,
     parse: normaliseRefs,
@@ -47,8 +77,8 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
 
   // 2. Claims, per chunk (chat answers are usually one chunk).
   const perChunk = Math.max(3, Math.ceil(d.maxClaims / Math.max(1, split.chunks.length)));
-  const claimLists = await Promise.all(split.chunks.map((chunk, ci) => d.asker.ask({
-    prompt: claimsPrompt('AI answer', chunk, ci, split.chunks.length, perChunk, refs, hasRefs),
+  const claimLists = await Promise.all((file?.refsOnly ? [] : split.chunks).map((chunk, ci) => d.asker.ask({
+    prompt: claimsPrompt(docName, chunk, ci, split.chunks.length, perChunk, refs, hasRefs),
     schema: CLAIMS_SCHEMA as unknown as Record<string, unknown>,
     parse: (o) => normaliseClaims(o, refs),
   })));
@@ -57,13 +87,15 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
   // 3. PubMed check of every cited reference that PubMed could hold.
   const used = new Set(claims.flatMap((c) => c.refs || []));
   const srcs: Record<string, Citable> = {};
-  refs.forEach((r) => { if (used.has(r.id)) srcs[r.id] = r; });
+  refs.forEach((r) => { if (file || used.has(r.id)) srcs[r.id] = r; });
   const { checks: pubmedChecks, arts } = Object.keys(srcs).length
     ? await checkItems(srcs, d.pubmed)
     : { checks: {} as Record<string, SourceCheck>, arts: {} as Record<string, SlimArticle> };
 
   // PubMed is biomedical only: look for the rest in the DOI registries before calling anything "not found".
-  const { checks, abstracts } = await recheckNotFound(refs, pubmedChecks, d.registry);
+  const { checks, abstracts } = await (file
+    ? recheckNotFound(refs, pubmedChecks, d.registry, file.lookupsUntil - Date.now(), true)
+    : recheckNotFound(refs, pubmedChecks, d.registry));
 
   // 4. N independent review runs, each in batches of 20 claims.
   const groups: DocClaim[][] = [];
@@ -89,7 +121,7 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
     createdAt: new Date().toISOString(),
     doc: {
       file: {
-        name: 'AI answer', size: text.length, type: 'text/markdown', textHash: sha256(text), chars: text.length,
+        name: docName, size: text.length, type: 'text/markdown', textHash: sha256(text), chars: text.length,
         bodyChars: split.bodyChars, analysedChars: split.analysedChars, truncated: split.truncated,
       },
       extract: { hasRefs, refs, claims },

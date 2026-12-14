@@ -15,7 +15,7 @@ export const CITE_LABEL: Record<CiteVerdict, string> = {
   uncited: 'No citation',
 };
 
-const LOW_CITES: CiteVerdict[] = ['not_found', 'broken', 'miscited'];
+export const LOW_CITES: CiteVerdict[] = ['not_found', 'broken', 'miscited'];
 
 export function lowReasons(c: ScoredDocClaim): string[] {
   const why: string[] = [];

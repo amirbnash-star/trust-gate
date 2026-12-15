@@ -3,11 +3,13 @@
  * - Citations present: scores the answer with Trust Ledger's method and either lets it through with a score
  *   card, or blocks it with revision instructions (at most maxRevisions times per prompt).
  * - Any failure lets the answer through with a note: the gate never traps you in a loop.
- * `node trust-gate.mjs --report` prints recent decisions and verifies the local hash chain. */
+ * `node trust-gate.mjs --report` prints recent decisions and verifies the local hash chain.
+ * `node trust-gate.mjs --check <file>` checks every reference in a file and saves a report next to it. */
 import { join } from 'node:path';
 import { sha256 } from '@/core/hash';
 import { DOC_METHOD } from '@/core/score-constants';
 import { createEutils, type PubMedClient } from '@/server/pubmed/eutils';
+import { checkFile } from './check';
 import { createAsker, createCliAsker, type Asker } from './claude';
 import { loadConfig, type Config, CONFIG_PATH } from './config';
 import { rankCited, suggestSources, type Suggestion } from './credible';
@@ -40,11 +42,11 @@ export interface Services {
 
 const useApi = (cfg: Config) => cfg.backend === 'api' || (cfg.backend === 'auto' && !!cfg.apiKey);
 
-export function makeServices(cfg: Config): Services {
+export function makeServices(cfg: Config, registryTimeoutMs?: number): Services {
   return {
     asker: useApi(cfg) ? createAsker(cfg.apiKey, cfg.model, cfg.effort) : createCliAsker(cfg.model, cfg.claudeBin),
     pubmed: createEutils({ email: cfg.ncbiEmail || undefined, apiKey: cfg.ncbiApiKey || undefined }),
-    registry: createRegistry(),
+    registry: createRegistry({ timeoutMs: registryTimeoutMs }),
   };
 }
 
@@ -60,6 +62,8 @@ export async function runGate(
   if (input.transcript_path) {
     try {
       const turn = readTurnFile(input.transcript_path);
+      // A summary of our own report repeats the bad citations it lists: don't score it again.
+      if (turn.ranTrustGate) return null;
       turnKey = turn.key;
       text = turn.latest || turn.text;
     } catch { /* fall back below */ }
@@ -154,6 +158,17 @@ async function cli() {
     console.log(report(cfg, Number(process.argv[i + 1]) || 10));
     return;
   }
+  const c = process.argv.indexOf('--check');
+  if (c >= 0) {
+    try {
+      // Claude Code stops a command after 10 minutes, so give up just before that with a clear message.
+      console.log(await withTimeout(checkFile(process.argv[c + 1] ?? '', cfg, makeServices(cfg, 30_000)), 570_000));
+    } catch (err) {
+      console.log(`Trust Gate could not check this file: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   let input: HookInput = {};
   try { input = JSON.parse(await readStdin()); } catch { /* no input */ }
   const out = await runGate(input, cfg);
@@ -161,7 +176,7 @@ async function cli() {
 }
 
 if (process.env.TRUST_GATE_NO_CLI !== '1') {
-  cli().then(() => process.exit(0), (err) => {
+  cli().then(() => process.exit(), (err) => {
     process.stdout.write(JSON.stringify({ systemMessage: 'Trust Gate failed: ' + String(err).slice(0, 160) }));
     process.exit(0);
   });

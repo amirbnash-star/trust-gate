@@ -9,6 +9,8 @@ export interface Turn {
   text: string;
   /** Assistant text written after the most recent Trust Gate feedback, i.e. the latest version of the answer. */
   latest: string;
+  /** Whether Claude ran /trust-gate:check or /trust-gate:trust-report in this turn. */
+  ranTrustGate: boolean;
 }
 
 interface Line {
@@ -31,6 +33,11 @@ function isPrompt(l: Line): boolean {
   return Array.isArray(c) && c.some((b: { type?: string }) => b?.type === 'text') && !c.some((b: { type?: string }) => b?.type === 'tool_result');
 }
 
+const OWN_COMMAND = /trust-gate\.mjs["']?\s+--(?:check|report)\b/;
+
+const runsTrustGate = (content: unknown) => Array.isArray(content) && content.some(
+  (b: { type?: string; input?: { command?: unknown } }) => b?.type === 'tool_use' && OWN_COMMAND.test(String(b.input?.command ?? '')));
+
 export const FEEDBACK_MARK = 'Trust Gate';
 
 export function readTurn(jsonl: string): Turn {
@@ -47,13 +54,16 @@ export function readTurn(jsonl: string): Turn {
   }
   const key = start >= 0 ? lines[start]!.uuid || 'line-' + start : 'none';
   const parts: string[] = [];
-  let latestFrom = 0;
+  let latestFrom = 0, ranTrustGate = false;
   for (let i = start + 1; i < lines.length; i++) {
     const l = lines[i]!;
-    if (l.message?.role === 'assistant') parts.push(...textBlocks(l.message.content));
+    if (l.message?.role === 'assistant') {
+      parts.push(...textBlocks(l.message.content));
+      ranTrustGate ||= runsTrustGate(l.message.content);
+    }
     else if (l.message?.role === 'user' && textBlocks(l.message.content).join('').includes(FEEDBACK_MARK)) latestFrom = parts.length;
   }
-  return { key, text: parts.join('\n\n').trim(), latest: parts.slice(latestFrom).join('\n\n').trim() };
+  return { key, text: parts.join('\n\n').trim(), latest: parts.slice(latestFrom).join('\n\n').trim(), ranTrustGate };
 }
 
 export const readTurnFile = (path: string) => readTurn(readFileSync(path, 'utf8'));

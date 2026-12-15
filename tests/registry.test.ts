@@ -74,6 +74,35 @@ describe('recheckNotFound', () => {
     expect((await check(ref({ title: 'Some physics paper', authors: 'Lee', year: 2020 }), { down: /datacite/ })).check.status).toBe('error');
   });
 
+  it('searches DataCite for both spellings of an accented name, as plain words only', async () => {
+    const c = client({});
+    await c.searchDatacite(ref({ title: 'Phase "re*construction": a method', authors: 'Průša' }));
+    expect(c.urls[0]!.searchParams.get('query')).toBe('titles.title:(construction method phase) AND creators.name:((průša OR prusa))');
+  });
+
+  it('matches a title whose maths is written as LaTeX in one place only', async () => {
+    const rec = { ...RESNET, DOI: '10.1/x', title: ['Charged particles in Pb-Pb collisions at $\\sqrt{s_{\\mathrm{NN}}}\\text{= 2.76 TeV}$ using EPOS3'] };
+    expect((await check(ref({ title: 'Charged particles in Pb-Pb collisions at sNN = 2.76 TeV using EPOS3', authors: 'He', year: 2016 }), { crossref: [rec] })).check.status).toBe('verified');
+  });
+
+  it('for a file, lets an exact registry match replace a near match on PubMed', async () => {
+    const near: SourceCheck = { status: 'verified', match: 'close', pmid: '1', doi: '10.1/other', title: 'Another paper by He', journal: '', year: 2016, type: 'peer-reviewed' };
+    const he = ref({ title: RESNET.title[0], authors: 'He', year: 2016, doi: RESNET.DOI });
+    const run = (r: DocRef, w: World) => recheckNotFound([r], { R1: near }, client(w), 45_000, true);
+    expect((await run(he, { crossref: [RESNET] })).checks.R1).toMatchObject({ match: 'exact', doi: RESNET.DOI });
+    expect((await run(he, {})).checks.R1).toBe(near);
+  });
+
+  it('tries again when a registry times out', async () => {
+    let calls = 0;
+    const c = createRegistry({ retryMs: 0, listPerSecond: 1000, fetchImpl: (async () => {
+      if (++calls === 1) throw new DOMException('timed out', 'TimeoutError');
+      return new Response(JSON.stringify({ data: [ATTENTION] }));
+    }) as unknown as typeof fetch });
+    expect(await c.searchDatacite(ref({ title: 'Attention is all you need' }))).toHaveLength(1);
+    expect(calls).toBe(2);
+  });
+
   it('marks references as unchecked once the time budget is spent', async () => {
     const c = client({ crossref: [RESNET] });
     const r = ref({ title: 'Deep residual learning for image recognition', authors: 'He', year: 2016 });

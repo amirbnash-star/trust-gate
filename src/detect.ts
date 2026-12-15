@@ -28,8 +28,36 @@ export function detectCitations(text: string): Detection {
 /** Markdown answers use headings like "## Sources" or "**References**"; turn them into a bare
  * "References" line so Trust Ledger's splitter (which must stay identical to the app's) finds them. */
 export function prepareAnswer(text: string): SplitDocument {
-  const t = text
+  return splitDocument(withBareHeadings(text));
+}
+
+const withBareHeadings = (text: string) =>
+  text
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^[ \t#*_]*(?:\d+\.?\s*)?(?:references|reference list|bibliography|works cited|literature cited|sources|citations)[ \t*_]*:?[ \t*_]*$/gim, 'References');
-  return splitDocument(t);
+
+/** The whole reference list of a document, or '' if it has none. splitDocument keeps only the first 20,000
+ * characters, and finds no list at all when it takes up most of the file; a file check needs both. */
+export function referenceList(text: string): string {
+  const plain = withBareHeadings(text);
+  const strict = /^[ \t#*_]*(?:\d+\.?\s*)?(?:references|reference list|bibliography|works cited|literature cited)[ \t*_]*:?[ \t*_]*$/im;
+  if (!splitDocument(plain).hasRefs && !strict.test(text)) return '';
+  return plain.split(/^References$/m).slice(1).pop()?.trim() || '';
+}
+
+/** Cuts a reference list into parts of at most `max` characters, between entries where they can be told apart. */
+export function splitReferences(list: string, max = 6000): string[] {
+  const parts: string[] = [];
+  let rest = list.trim();
+  while (rest.length > max) {
+    const head = rest.slice(0, max);
+    // A blank line, a numbered, bulleted or BibTeX entry, a line that ends a sentence, or any line break.
+    const cut = [/\n\s*\n/g, /\n(?=\s*(?:\[\d+\]|\d+[.)]|[-*•]|@\w+\s*\{))/g, /(?<=[.\d])\n(?=\p{Lu})/gu, /\n/g]
+      .map((re) => [...head.matchAll(re)].pop()?.index ?? -1)
+      .find((i) => i > max * 0.3) ?? max;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
 }

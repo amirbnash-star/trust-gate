@@ -17,8 +17,9 @@ Language models cite convincingly, even when the paper doesn't exist or says som
 - **It scores each claim with Bayesian statistics, not a vibe.** Each claim gets a Beta posterior with a 90% band, built from independent reviewer runs and source quality. You can recompute every score by hand (see [How the score works](#how-the-score-works)).
 - **It prefers stronger evidence.** Cited sources are ranked by credibility. For weak claims it finds systematic reviews and meta-analyses on PubMed.
 - **It overrides weak answers.** An answer with a contested, miscited or not-found claim is blocked, and Claude rewrites it. This happens at most twice per prompt, then the answer goes through with a warning, so it never loops.
-- **It keeps an audit trail.** Every decision goes into a local, tamper-evident hash chain. The chain holds scores and a SHA-256 fingerprint of the answer, never the answer itself.
+- **It keeps an audit trail.** Every decision goes into a local, tamper-evident hash chain. The chain holds the scores, the text of each scored claim and a SHA-256 fingerprint of the answer, but not the full answer.
 - **It stays quiet otherwise.** It only runs when an answer has scholarly citations: DOIs, PMIDs, "Smith et al., 2019" or a numbered reference list. Coding replies are untouched, and so are lists of web links.
+- **It checks whole drafts too.** `/trust-gate:check paper.md` looks up every reference in a draft or `.bib` file and saves a report next to it (see [Check a paper or a bibliography](#check-a-paper-or-a-bibliography)).
 
 ## Install
 
@@ -32,6 +33,26 @@ claude plugin install trust-gate@trust-gate
 Restart Claude Code. That's it: no API key is needed. Reviews run on your existing Claude Code login, through a stripped-down `claude -p` with no plugins, tools or settings loaded. If `ANTHROPIC_API_KEY` is set, Trust Gate uses the API instead.
 
 Try it: ask Claude a research question in your field and tell it to cite sources with DOIs.
+
+## Check a paper or a bibliography
+
+Check a draft before you submit it:
+
+```
+/trust-gate:check paper.md
+```
+
+Every reference is looked up, and the main claims (30 by default) are reviewed against the sources they cite. You get a report next to your file, `paper.md.citation-report.md`, which starts with what to look at first: references that weren't found, references whose record has a different title, and claims their source doesn't back. Run it again after your fixes and the report is replaced. Your draft is never changed.
+
+| you have | do this |
+|---|---|
+| `.md` or `.txt` | check it directly |
+| `.bib` | check it directly: every reference, no claims |
+| LaTeX | check the `.bib`, or convert with `pandoc paper.tex --citeproc --bibliography=refs.bib -t plain -o paper.txt` |
+| Word | `pandoc paper.docx -t plain -o paper.txt` |
+| PDF | `pdftotext paper.pdf paper.txt` |
+
+A long paper can take several minutes and about 15 model calls. Up to 150 references are checked per file. The draft's text goes to Claude and its references to the registries, as listed under [Limits](#limits); nothing from it is added to the decision log.
 
 ## What it costs
 
@@ -108,7 +129,7 @@ Run `/trust-gate:trust-report` in Claude Code to see recent decisions and check 
 - **"Not found" is a prompt to check, not proof of invention.** Some real papers are in none of the three.
 - **Stronger-source suggestions come from PubMed**, so they are useful mainly for health and life-science claims.
 - **Reviewers are models.** The verdicts come from independent Claude runs reading abstracts where there are any, not full texts. The score measures how well an answer's evidence holds up, not ground truth.
-- **What leaves your machine.** Claims and references go to Claude (through your login or API key) and reference searches go to NCBI PubMed. References PubMed doesn't have (title, author, year and DOI) are also looked up at Crossref, DataCite and doi.org. Nothing goes anywhere else.
+- **What leaves your machine.** The answer or file being checked goes to Claude (through your login or API key) and reference searches go to NCBI PubMed. References PubMed doesn't have (title, author, year and DOI) are also looked up at Crossref, DataCite and doi.org. Nothing goes anywhere else.
 - **Latency.** Cited answers take about 15–20 seconds longer to finish. References outside PubMed add about a second each, and 45 seconds plus one lookup at most.
 
 ## Development

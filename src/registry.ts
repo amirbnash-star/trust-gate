@@ -59,6 +59,8 @@ const fromDatacite = (d: any): RegistryRecord => {
 export interface RegistryOptions {
   fetchImpl?: typeof fetch;
   retryMs?: number;
+  /** How long one request may take. DataCite can need 10 seconds for a title it has not searched lately. */
+  timeoutMs?: number;
   listPerSecond?: number;
 }
 
@@ -72,7 +74,15 @@ export function createRegistry(opts: RegistryOptions = {}): RegistryClient {
   async function get(url: URL, wait: () => Promise<void>): Promise<any> {
     for (let attempt = 0; ; attempt++) {
       await wait();
-      const res = await doFetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'error', headers: { accept: 'application/json', 'user-agent': 'trust-gate (https://github.com/amirbnash-star/trust-gate)' } });
+      let res: Response;
+      try {
+        res = await doFetch(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000), redirect: 'error', headers: { accept: 'application/json', 'user-agent': 'trust-gate (https://github.com/amirbnash-star/trust-gate)' } });
+      } catch (err) {
+        // Timed out or dropped. A repeat is usually quick, because the registry has cached the search by then.
+        if (attempt) throw err;
+        await delay(opts.retryMs ?? 1500);
+        continue;
+      }
       if (res.ok) return res.json();
       if (res.status === 404) return null;
       if (attempt || (res.status !== 429 && res.status < 500)) throw new Error(`${url.host} returned ${res.status}`);
@@ -96,10 +106,13 @@ export function createRegistry(opts: RegistryOptions = {}): RegistryClient {
     },
     async searchDatacite(r) {
       // Lower-case words only, so nothing in a title can act as query syntax.
-      const words = fold(r.title).join(' '), who = fold(r.authors)[0];
+      // DataCite wants every word to match, so one stray symbol would hide a real paper: ask for the most
+      // telling words only, and let matchRecord judge what comes back.
+      const all = wordsOf(noTex(r.title)), telling = all.filter((w) => /^\p{L}{4,}$/u.test(w)).sort((a, b) => b.length - a.length).slice(0, 6);
+      const words = (telling.length > 1 ? telling : all).map(bothSpellings).join(' '), who = wordsOf(r.authors).map(bothSpellings)[0];
       const url = new URL('https://api.datacite.org/dois');
       url.searchParams.set('query', `titles.title:(${words})` + (who ? ` AND creators.name:(${who})` : ''));
-      url.searchParams.set('page[size]', '5');
+      url.searchParams.set('page[size]', '25'); // short titles ("Black holes") match many records
       return list((await get(url, waitOne))?.data).map(fromDatacite);
     },
     async doiExists(doi) {
@@ -112,11 +125,23 @@ export function createRegistry(opts: RegistryOptions = {}): RegistryClient {
 /** Lower-case words without accents: "Müller, K." → ["muller", "k"]. */
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 
+/** Lower-case words with their accents. */
+const wordsOf = (s: string): string[] => s.normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+
+/** DataCite's index keeps accents, so ask for a name with and without: "průša" → "(průša OR prusa)". */
+const bothSpellings = (w: string) => {
+  const bare = fold(w).join('');
+  return !bare || bare === w ? w : `(${w} OR ${bare})`;
+};
+
+/** A title without LaTeX commands, which a citation and a registry rarely write the same way. */
+const noTex = (s: string) => s.replace(/\\[a-zA-Z]+/g, ' ');
+
 /** Stricter than the PubMed matcher, because the registries are far larger: the title must agree, and so must
  * the author when one is cited. The year decides between an exact and a close match. */
 export function matchRecord(r: DocRef, rec: RegistryRecord): 'exact' | 'close' | null {
-  const main = rec.title.split(/[:?]\s/)[0]!;
-  if (Math.max(titleSim(r.title, rec.title).jaccard, titleSim(r.title, main).jaccard) < 0.75) return null;
+  const cites = noTex(r.title), title = noTex(rec.title), main = title.split(/[:?]\s/)[0]!;
+  if (Math.max(titleSim(cites, title).jaccard, titleSim(cites, main).jaccard) < 0.75) return null;
   const cited = fold(r.authors).filter((w) => w.length > 1 && w !== 'et' && w !== 'al');
   const known = new Set(rec.authors.flatMap(fold));
   if (cited.length && !cited.some((w) => known.has(w))) return null;
@@ -134,6 +159,7 @@ function typeOf(kind: string, quoted: SourceType): SourceType {
 }
 
 export const NO_DETAILS = 'The citation gives no title or DOI to look up.';
+export const NOT_LISTED = 'Not in PubMed, Crossref or DataCite, which do not cover every book, report or web page.';
 export const OTHER_AGENCY = 'The DOI exists, but its details are not in Crossref or DataCite.';
 
 async function lookUp(r: DocRef, reg: RegistryClient, deadline: number): Promise<{ check: SourceCheck; abstract: string }> {
@@ -178,15 +204,24 @@ async function lookUp(r: DocRef, reg: RegistryClient, deadline: number): Promise
   return plainCheck(failed ? { status: 'error', reason: 'registry-failed' } : { status: 'not_found', candidates: 0 });
 }
 
-/** Rechecks every "not found" reference; other results are returned untouched. Abstracts are keyed by reference id.
+/** Rechecks every "not found" reference, and with `all` also those PubMed does not cover (preprints, books)
+ * or only has a near match for; other results are returned untouched. Abstracts are keyed by reference id.
  * References still waiting after `budgetMs` count as unchecked, so a slow registry can't stall the gate. */
 export async function recheckNotFound(
-  refs: DocRef[], checks: Record<string, SourceCheck>, reg: RegistryClient, budgetMs = 45_000,
+  refs: DocRef[], checks: Record<string, SourceCheck>, reg: RegistryClient, budgetMs = 45_000, all = false,
 ): Promise<{ checks: Record<string, SourceCheck>; abstracts: Record<string, string> }> {
   const deadline = Date.now() + budgetMs;
   const out = { ...checks }, abstracts: Record<string, string> = {};
-  await mapLimit(refs.filter((r) => checks[r.id]?.status === 'not_found'), 3, async (r) => {
-    const res = await lookUp(r, reg, deadline);
+  const due = (c?: SourceCheck) => c?.status === 'not_found' || (all && (c?.status === 'not_checked' || (c?.status === 'verified' && c.match === 'close')));
+  await mapLimit(refs.filter((r) => due(checks[r.id])), 3, async (r) => {
+    const before = checks[r.id]!, res = await lookUp(r, reg, deadline);
+    // A near match on PubMed gives way only to an exact one.
+    if (before.status === 'verified' && !(res.check.status === 'verified' && res.check.match === 'exact')) return;
+    // The registries hold every arXiv and bioRxiv preprint, but not every book, report or web page.
+    if (before.status === 'not_checked' && res.check.status === 'not_found' && r.type !== 'preprint') {
+      out[r.id] = { status: 'not_checked', reason: NOT_LISTED };
+      return;
+    }
     out[r.id] = res.check;
     if (res.abstract) abstracts[r.id] = res.abstract;
   });

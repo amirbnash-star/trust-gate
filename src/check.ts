@@ -10,6 +10,8 @@ import type { Config } from './config';
 import { CITE_LABEL, LOW_CITES } from './gate';
 import { analyseAnswer, MAX_FILE_REFS, type AnswerResult } from './pipeline';
 import type { Services } from './main';
+import type { Notice, RegistryClient } from './registry';
+import { mapLimit } from '@/server/util/limit';
 
 const READABLE = ['.md', '.markdown', '.txt', '.bib'];
 const MAX_BYTES = 2_000_000;
@@ -17,6 +19,8 @@ const MAX_BYTES = 2_000_000;
 const MIN_CLAIMS = 30;
 const LOOKUP_MS = 400_000;
 const TITLE = '# Citation report: ';
+/** Time allowed for the retraction lookups, after the references are found. About 35 s for 150 references. */
+const NOTICE_MS = 90_000;
 
 export type RefStatus = 'found' | 'differs' | 'not_found' | 'unchecked';
 
@@ -32,6 +36,36 @@ export function refStatus(r: DocRef, c: SourceCheck | undefined): RefStatus {
 /** A lookup that broke down, as opposed to one that came back empty: worth another try. */
 const lookupFailed = (c: SourceCheck | undefined) => !c || c.status === 'error';
 
+export interface NoticeCheck {
+  /** Retraction notices and the like, by reference id. Only references that have one are listed. */
+  byRef: Record<string, Notice[]>;
+  /** Found references with a DOI whose notices could not be fetched. */
+  failed: number;
+}
+
+const doiOf = (r: DocRef, c: SourceCheck | undefined) => (c?.status === 'verified' && (cleanDoi(c.doi) || cleanDoi(r.doi))) || '';
+
+/** Asks Crossref, which carries the Retraction Watch database, whether any found reference with a DOI has been
+ * retracted, withdrawn or given an expression of concern. A lookup that fails or runs out of time is counted. */
+export async function findNotices(refs: DocRef[], checks: Record<string, SourceCheck>, reg: RegistryClient, budgetMs = NOTICE_MS): Promise<NoticeCheck> {
+  const until = Date.now() + budgetMs, out: NoticeCheck = { byRef: {}, failed: 0 };
+  await mapLimit(refs.filter((r) => doiOf(r, checks[r.id])), 3, async (r) => {
+    try {
+      if (Date.now() >= until) throw new Error('out of time');
+      const rec = await reg.byDoi(doiOf(r, checks[r.id]));
+      if (rec?.notices?.length) out.byRef[r.id] = rec.notices;
+    } catch {
+      out.failed++;
+    }
+  });
+  return out;
+}
+
+const NOTICE_LABEL: Record<Notice['kind'], string> = {
+  retraction: 'Retracted', withdrawal: 'Withdrawn', removal: 'Removed', expression_of_concern: 'Expression of concern',
+};
+const noticeText = (ns: Notice[]) => ns.map((n) => `${NOTICE_LABEL[n.kind]}${n.year ? ' ' + n.year : ''}${n.doi ? ` <https://doi.org/${encodeURI(cleanDoi(n.doi))}>` : ''}`).join('; ');
+
 const needsAttention = (c: ScoredDocClaim) => c.tier === 'contested' || LOW_CITES.includes(c.cite);
 
 /** Text from the draft or a registry, made safe to place in a Markdown line or table cell. */
@@ -46,7 +80,7 @@ function link(c: SourceCheck | undefined): string {
   return c.pmid ? `<https://pubmed.ncbi.nlm.nih.gov/${c.pmid}/>` : '';
 }
 
-export function buildReport(name: string, res: AnswerResult, runsWanted: number, now = new Date()): { report: string; summary: string } {
+export function buildReport(name: string, res: AnswerResult, runsWanted: number, notices: NoticeCheck = { byRef: {}, failed: 0 }, now = new Date()): { report: string; summary: string } {
   const { refs, score, analysis } = res;
   const checks = analysis.checks?.[0]?.checks ?? {};
   const file = analysis.doc.file;
@@ -54,17 +88,25 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
   const of = (s: RefStatus) => rows.filter((x) => x.s === s);
   const bad = score.claims.filter(needsAttention);
   const failed = rows.filter((x) => lookupFailed(x.c)).length;
+  const flagged = rows.filter((x) => notices.byRef[x.r.id]);
   const label: Record<RefStatus, string> = { found: 'Found', differs: 'Different title', not_found: 'Not found', unchecked: 'Not listed' };
 
   const counts = [
     `${many(refs.length, 'reference')}: ${of('found').length} found, ${of('not_found').length} not found, ${of('differs').length} found under a different title, ${of('unchecked').length} could not be checked.`,
     ...(failed ? [`${many(failed, 'lookup')} failed or ran out of time. Run the check again later to complete them.`] : []),
+    `${flagged.length} retracted, withdrawn or under an expression of concern.`
+      + (notices.failed ? ` ${many(notices.failed, 'reference')} could not be checked for retractions; run the check again later.` : ''),
     score.claims.length ? `${many(score.claims.length, 'claim')} reviewed: ${bad.length} to look at.` : 'No claims were reviewed.',
   ];
   const out = [TITLE + md(name), '', `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, '', ...counts.map((x) => '- ' + x), ''];
 
   out.push('## Look at these first', '');
-  if (!of('not_found').length && !of('differs').length && !bad.length) out.push('Nothing was flagged.', '');
+  if (!of('not_found').length && !of('differs').length && !flagged.length && !bad.length) out.push('Nothing was flagged.', '');
+  if (flagged.length) {
+    out.push('**References that were retracted, withdrawn or given an expression of concern.** Read the notice. If you still cite the paper, say so in the text.', '');
+    flagged.forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}. ${noticeText(notices.byRef[r.id]!)}`));
+    out.push('');
+  }
   if (of('not_found').length) {
     out.push('**References not found in PubMed, Crossref or DataCite.** Open the source yourself before you keep it: some real papers are in none of the three.', '');
     of('not_found').forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}`));
@@ -86,7 +128,7 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
 
   if (rows.length) {
     out.push('## All references', '', '| | Reference | Result | Record |', '|---|---|---|---|');
-    rows.forEach(({ r, c, s }) => out.push(`| ${md(r.marker)} | ${md(refName(r))} | ${lookupFailed(c) ? 'Lookup failed' : label[s]} | ${link(c)} |`));
+    rows.forEach(({ r, c, s }) => out.push(`| ${md(r.marker)} | ${md(refName(r))} | ${lookupFailed(c) ? 'Lookup failed' : label[s]}${notices.byRef[r.id] ? ', ' + notices.byRef[r.id]!.map((n) => NOTICE_LABEL[n.kind].toLowerCase()).join(', ') : ''} | ${link(c)} |`));
     out.push('');
   }
   if (score.claims.length) {
@@ -102,7 +144,8 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
   if (file.truncated && score.claims.length) out.push(`- **Long file: claims come from the first ${file.analysedChars.toLocaleString('en')} of ${file.bodyChars.toLocaleString('en')} characters of the text.**`);
   if (score.claims.length && score.N < runsWanted) out.push(`- **Only ${score.N} of ${runsWanted} reviewer runs finished**, so the claim scores are less certain.`);
   if (score.claims.length) out.push('- Claims are a selection of the main ones, not every sentence. Reviewers are AI models reading abstracts, not full papers.');
-  out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right, or that the paper has not been retracted.');
+  out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right.');
+  out.push('- Retractions come from Crossref, which includes the Retraction Watch database. Only found references with a DOI are checked.');
   out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', '');
 
   return { report: out.join('\n'), summary: counts.join('\n') };
@@ -131,7 +174,9 @@ export async function checkFile(path: string, cfg: Config, s: Services): Promise
     ...s, runs: cfg.runs, maxClaims: Math.max(MIN_CLAIMS, cfg.maxClaims),
     file: { name, refsOnly: ext === '.bib', lookupsUntil: Date.now() + LOOKUP_MS },
   });
-  const { report, summary } = buildReport(name, res, cfg.runs);
+  const checks = res.analysis.checks?.[0]?.checks ?? {};
+  const notices = await findNotices(res.refs, checks, s.registry);
+  const { report, summary } = buildReport(name, res, cfg.runs, notices);
   writeFileSync(target, report, { mode: 0o600 });
   return `${summary}\nReport: ${target}`;
 }

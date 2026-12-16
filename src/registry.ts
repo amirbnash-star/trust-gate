@@ -17,7 +17,19 @@ export interface RegistryRecord {
   /** The registry's own type, e.g. "journal-article" or "Preprint". */
   kind: string;
   abstract: string;
+  /** Retractions and similar notices Crossref links to this work (from Retraction Watch or the publisher). */
+  notices?: Notice[];
 }
+
+/** A notice that changes whether a work can be relied on. Corrections are left out: they rarely do. */
+export interface Notice {
+  kind: 'retraction' | 'withdrawal' | 'removal' | 'expression_of_concern';
+  /** The notice's own DOI. */
+  doi: string;
+  year: number | '';
+}
+
+const NOTICE_KINDS: readonly string[] = ['retraction', 'withdrawal', 'removal', 'expression_of_concern'];
 
 export interface RegistryClient {
   /** The record for a DOI, or null if neither registry has it. */
@@ -41,6 +53,9 @@ const fromCrossref = (m: any): RegistryRecord => ({
   venue: plain(m?.['container-title']?.[0]),
   kind: String(m?.type || ''),
   abstract: plain(m?.abstract),
+  notices: list(m?.['updated-by'])
+    .filter((u) => NOTICE_KINDS.includes(String(u?.type)))
+    .map((u) => ({ kind: u.type, doi: String(u?.DOI || ''), year: yearOf(u?.updated?.['date-parts']?.[0]?.[0]) })),
 });
 
 const fromDatacite = (d: any): RegistryRecord => {

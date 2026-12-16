@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PubMedClient } from '@/server/pubmed/eutils';
 import type { DocRef, SourceCheck } from '@/core/types';
-import { checkFile, refStatus } from '../src/check';
+import { checkFile, findNotices, refStatus } from '../src/check';
 import type { Asker, AskOptions } from '../src/claude';
 import { loadConfig } from '../src/config';
 import { referenceList, splitReferences } from '../src/detect';
@@ -27,6 +27,7 @@ const registry: RegistryClient = {
   byDoi: async (doi) => KNOWN.find((r) => r.doi === doi.toLowerCase()) ?? null,
   searchCrossref: async () => KNOWN, searchDatacite: async () => [], doiExists: async () => false,
 };
+const ref = (id: string, doi: string): DocRef => ({ id, marker: '', title: 't', authors: '', year: '', venue: '', doi, type: 'peer-reviewed' });
 const pubmed: PubMedClient = { search: async () => [], fetch: async () => [] };
 
 const raw = (marker: string, firstAuthor: string, year: string, title: string, doi = '', type = 'peer-reviewed') => ({ marker, title, firstAuthor, year, venue: '', doi, type });
@@ -130,6 +131,36 @@ describe('checkFile', () => {
     const { path, cfg } = file('paper.md', DRAFT);
     const none: RegistryClient = { ...registry, byDoi: async () => null, searchCrossref: async () => [] };
     expect(await checkFile(path, cfg, { ...services(), registry: none })).toContain('3 not found, 0 found under a different title, 1 could not be checked');
+  });
+
+  it('flags a retracted reference first, and in the table', async () => {
+    const { path, target, cfg } = file('paper.md', DRAFT);
+    const retracted: RegistryClient = {
+      ...registry,
+      byDoi: async (doi) => {
+        const r = await registry.byDoi(doi);
+        return r && r.doi === '10.1109/cvpr.2016.90' ? { ...r, notices: [{ kind: 'retraction', doi: '10.1/notice', year: 2020 }] } : r;
+      },
+    };
+    expect(await checkFile(path, cfg, { ...services(), registry: retracted })).toContain('1 retracted, withdrawn or under an expression of concern.');
+    const [first, rest] = readFileSync(target, 'utf8').split('## All references') as [string, string];
+    expect(first).toContain('He 2016, "Deep residual learning for image recognition". Retracted 2020 <https://doi.org/10.1/notice>');
+    expect(rest).toMatch(/He 2016.*\| Found, retracted \|/);
+    expect(rest).toMatch(/Vaswani 2017.*\| Found \|/);
+  });
+
+  it('says nothing is retracted when nothing is, and counts retraction lookups that failed', async () => {
+    const { path, target, cfg } = file('paper.md', DRAFT);
+    expect(await checkFile(path, cfg, services())).toContain('0 retracted, withdrawn or under an expression of concern.');
+    expect(readFileSync(target, 'utf8')).not.toContain('could not be checked for retractions');
+    const refs = [ref('R1', '10.1/a'), ref('R2', '10.1/b'), ref('R3', '')];
+    const found = (doi: string): SourceCheck => ({ status: 'verified', match: 'exact', pmid: '', doi, title: 't', journal: '', year: '', type: 'peer-reviewed' });
+    const checks = { R1: found('10.1/a'), R2: found('10.1/b'), R3: found('') };
+    const asked: string[] = [];
+    const flaky: RegistryClient = { ...registry, byDoi: async (doi) => { asked.push(doi); if (doi === '10.1/b') throw new Error('503'); return null; } };
+    expect(await findNotices(refs, checks, flaky)).toEqual({ byRef: {}, failed: 1 });
+    expect(asked.sort()).toEqual(['10.1/a', '10.1/b']); // no DOI, no lookup
+    expect((await findNotices(refs, checks, flaky, 0)).failed).toBe(2); // out of time
   });
 
   it('says so when it read no references', async () => {

@@ -38,6 +38,19 @@ const check = async (r: DocRef, w: World, before: SourceCheck = NOT_FOUND) => {
   return { check: out.checks[r.id]!, abstracts: out.abstracts, urls: c.urls };
 };
 
+describe('createRegistry', () => {
+  it('reads retractions and expressions of concern from Crossref, but not corrections', async () => {
+    const updatedBy = [
+      { DOI: '10.1/corr', type: 'correction', source: 'retraction-watch', updated: { 'date-parts': [[2004, 3, 6]] } },
+      { DOI: '10.1/retr', type: 'retraction', source: 'retraction-watch', updated: { 'date-parts': [[2010, 2, 6]] } },
+      { DOI: '10.1/eoc', type: 'expression_of_concern', source: 'publisher' },
+    ];
+    const rec = await client({ crossref: [{ ...PROSPECT, 'updated-by': updatedBy }] }).byDoi('10.2307/1914185');
+    expect(rec?.notices).toEqual([{ kind: 'retraction', doi: '10.1/retr', year: 2010 }, { kind: 'expression_of_concern', doi: '10.1/eoc', year: '' }]);
+    expect((await client({ crossref: [RESNET] }).byDoi('10.1109/cvpr.2016.90'))?.notices).toEqual([]);
+  });
+});
+
 describe('recheckNotFound', () => {
   it('finds a real conference paper by DOI', async () => {
     const { check: c } = await check(ref({ title: 'Deep residual learning for image recognition', authors: 'He', year: 2016, doi: '10.1109/CVPR.2016.90' }), { crossref: [RESNET] });

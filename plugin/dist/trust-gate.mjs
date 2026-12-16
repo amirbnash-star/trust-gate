@@ -39125,6 +39125,7 @@ function normaliseVerdicts(out, group) {
 }
 
 // src/registry.ts
+var NOTICE_KINDS = ["retraction", "withdrawal", "removal", "expression_of_concern"];
 var plain2 = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 var list = (x) => Array.isArray(x) ? x : [];
 var yearOf2 = (y) => Number(y) > 0 ? Number(y) : "";
@@ -39135,7 +39136,8 @@ var fromCrossref = (m) => ({
   year: yearOf2(m?.issued?.["date-parts"]?.[0]?.[0]),
   venue: plain2(m?.["container-title"]?.[0]),
   kind: String(m?.type || ""),
-  abstract: plain2(m?.abstract)
+  abstract: plain2(m?.abstract),
+  notices: list(m?.["updated-by"]).filter((u) => NOTICE_KINDS.includes(String(u?.type))).map((u) => ({ kind: u.type, doi: String(u?.DOI || ""), year: yearOf2(u?.updated?.["date-parts"]?.[0]?.[0]) }))
 });
 var fromDatacite = (d) => {
   const a = d?.attributes || {};
@@ -39373,6 +39375,7 @@ var MAX_BYTES = 2e6;
 var MIN_CLAIMS = 30;
 var LOOKUP_MS = 4e5;
 var TITLE = "# Citation report: ";
+var NOTICE_MS = 9e4;
 function refStatus(r, c) {
   if (c?.status === "not_found") return "not_found";
   if (c?.status !== "verified") return "unchecked";
@@ -39380,6 +39383,27 @@ function refStatus(r, c) {
   return known && titleSim(r.title, c.title).overlap < 0.6 ? "differs" : "found";
 }
 var lookupFailed = (c) => !c || c.status === "error";
+var doiOf = (r, c) => c?.status === "verified" && (cleanDoi(c.doi) || cleanDoi(r.doi)) || "";
+async function findNotices(refs, checks, reg, budgetMs = NOTICE_MS) {
+  const until = Date.now() + budgetMs, out = { byRef: {}, failed: 0 };
+  await mapLimit(refs.filter((r) => doiOf(r, checks[r.id])), 3, async (r) => {
+    try {
+      if (Date.now() >= until) throw new Error("out of time");
+      const rec = await reg.byDoi(doiOf(r, checks[r.id]));
+      if (rec?.notices?.length) out.byRef[r.id] = rec.notices;
+    } catch {
+      out.failed++;
+    }
+  });
+  return out;
+}
+var NOTICE_LABEL = {
+  retraction: "Retracted",
+  withdrawal: "Withdrawn",
+  removal: "Removed",
+  expression_of_concern: "Expression of concern"
+};
+var noticeText = (ns) => ns.map((n) => `${NOTICE_LABEL[n.kind]}${n.year ? " " + n.year : ""}${n.doi ? ` <https://doi.org/${encodeURI(cleanDoi(n.doi))}>` : ""}`).join("; ");
 var needsAttention = (c) => c.tier === "contested" || LOW_CITES.includes(c.cite);
 var md = (s) => String(s ?? "").replace(/\s+/g, " ").trim().replace(/[\\`*_[\]<>|]/g, "\\$&");
 var many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -39390,7 +39414,7 @@ function link(c) {
   if (doi) return `<https://doi.org/${encodeURI(doi)}>`;
   return c.pmid ? `<https://pubmed.ncbi.nlm.nih.gov/${c.pmid}/>` : "";
 }
-function buildReport(name, res, runsWanted, now = /* @__PURE__ */ new Date()) {
+function buildReport(name, res, runsWanted, notices = { byRef: {}, failed: 0 }, now = /* @__PURE__ */ new Date()) {
   const { refs, score, analysis } = res;
   const checks = analysis.checks?.[0]?.checks ?? {};
   const file2 = analysis.doc.file;
@@ -39398,15 +39422,22 @@ function buildReport(name, res, runsWanted, now = /* @__PURE__ */ new Date()) {
   const of = (s) => rows.filter((x) => x.s === s);
   const bad = score.claims.filter(needsAttention);
   const failed = rows.filter((x) => lookupFailed(x.c)).length;
+  const flagged = rows.filter((x) => notices.byRef[x.r.id]);
   const label = { found: "Found", differs: "Different title", not_found: "Not found", unchecked: "Not listed" };
   const counts = [
     `${many(refs.length, "reference")}: ${of("found").length} found, ${of("not_found").length} not found, ${of("differs").length} found under a different title, ${of("unchecked").length} could not be checked.`,
     ...failed ? [`${many(failed, "lookup")} failed or ran out of time. Run the check again later to complete them.`] : [],
+    `${flagged.length} retracted, withdrawn or under an expression of concern.` + (notices.failed ? ` ${many(notices.failed, "reference")} could not be checked for retractions; run the check again later.` : ""),
     score.claims.length ? `${many(score.claims.length, "claim")} reviewed: ${bad.length} to look at.` : "No claims were reviewed."
   ];
   const out = [TITLE + md(name), "", `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, "", ...counts.map((x) => "- " + x), ""];
   out.push("## Look at these first", "");
-  if (!of("not_found").length && !of("differs").length && !bad.length) out.push("Nothing was flagged.", "");
+  if (!of("not_found").length && !of("differs").length && !flagged.length && !bad.length) out.push("Nothing was flagged.", "");
+  if (flagged.length) {
+    out.push("**References that were retracted, withdrawn or given an expression of concern.** Read the notice. If you still cite the paper, say so in the text.", "");
+    flagged.forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}. ${noticeText(notices.byRef[r.id])}`));
+    out.push("");
+  }
   if (of("not_found").length) {
     out.push("**References not found in PubMed, Crossref or DataCite.** Open the source yourself before you keep it: some real papers are in none of the three.", "");
     of("not_found").forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}`));
@@ -39427,7 +39458,7 @@ function buildReport(name, res, runsWanted, now = /* @__PURE__ */ new Date()) {
   }
   if (rows.length) {
     out.push("## All references", "", "| | Reference | Result | Record |", "|---|---|---|---|");
-    rows.forEach(({ r, c, s }) => out.push(`| ${md(r.marker)} | ${md(refName(r))} | ${lookupFailed(c) ? "Lookup failed" : label[s]} | ${link(c)} |`));
+    rows.forEach(({ r, c, s }) => out.push(`| ${md(r.marker)} | ${md(refName(r))} | ${lookupFailed(c) ? "Lookup failed" : label[s]}${notices.byRef[r.id] ? ", " + notices.byRef[r.id].map((n) => NOTICE_LABEL[n.kind].toLowerCase()).join(", ") : ""} | ${link(c)} |`));
     out.push("");
   }
   if (score.claims.length) {
@@ -39442,7 +39473,8 @@ function buildReport(name, res, runsWanted, now = /* @__PURE__ */ new Date()) {
   if (file2.truncated && score.claims.length) out.push(`- **Long file: claims come from the first ${file2.analysedChars.toLocaleString("en")} of ${file2.bodyChars.toLocaleString("en")} characters of the text.**`);
   if (score.claims.length && score.N < runsWanted) out.push(`- **Only ${score.N} of ${runsWanted} reviewer runs finished**, so the claim scores are less certain.`);
   if (score.claims.length) out.push("- Claims are a selection of the main ones, not every sentence. Reviewers are AI models reading abstracts, not full papers.");
-  out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right, or that the paper has not been retracted.');
+  out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right.');
+  out.push("- Retractions come from Crossref, which includes the Retraction Watch database. Only found references with a DOI are checked.");
   out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', "");
   return { report: out.join("\n"), summary: counts.join("\n") };
 }
@@ -39465,7 +39497,9 @@ async function checkFile(path4, cfg, s) {
     maxClaims: Math.max(MIN_CLAIMS, cfg.maxClaims),
     file: { name, refsOnly: ext === ".bib", lookupsUntil: Date.now() + LOOKUP_MS }
   });
-  const { report: report2, summary } = buildReport(name, res, cfg.runs);
+  const checks = res.analysis.checks?.[0]?.checks ?? {};
+  const notices = await findNotices(res.refs, checks, s.registry);
+  const { report: report2, summary } = buildReport(name, res, cfg.runs, notices);
   writeFileSync(target, report2, { mode: 384 });
   return `${summary}
 Report: ${target}`;

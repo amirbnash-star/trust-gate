@@ -19,7 +19,7 @@ Language models cite convincingly, even when the paper doesn't exist or says som
 - **It overrides weak answers.** An answer with a contested, miscited or not-found claim is blocked, and Claude rewrites it. This happens at most twice per prompt, then the answer goes through with a warning, so it never loops.
 - **It keeps an audit trail.** Every decision goes into a local, tamper-evident hash chain. The chain holds the scores, the text of each scored claim and a SHA-256 fingerprint of the answer, but not the full answer.
 - **It stays quiet otherwise.** It only runs when an answer has scholarly citations: DOIs, PMIDs, "Smith et al., 2019" or a numbered reference list. Coding replies are untouched, and so are lists of web links.
-- **It checks whole drafts too.** `/trust-gate:check paper.md` looks up every reference in a draft or `.bib` file and saves a report next to it (see [Check a paper or a bibliography](#check-a-paper-or-a-bibliography)).
+- **It checks whole drafts too.** `/trust-gate:check paper.md` looks up every reference in a draft or `.bib` file, flags any that were retracted, and saves a report next to it (see [Check a paper or a bibliography](#check-a-paper-or-a-bibliography)).
 
 ## Install
 
@@ -42,7 +42,9 @@ Check a draft before you submit it:
 /trust-gate:check paper.md
 ```
 
-Every reference is looked up, and the main claims (30 by default) are reviewed against the sources they cite. You get a report next to your file, `paper.md.citation-report.md`, which starts with what to look at first: references that weren't found, references whose record has a different title, and claims their source doesn't back. Run it again after your fixes and the report is replaced. Your draft is never changed.
+Every reference is looked up, and the main claims (30 by default) are reviewed against the sources they cite. You get a report next to your file, `paper.md.citation-report.md`, which starts with what to look at first: references that weren't found, references whose record has a different title, retracted references, and claims their source doesn't back.
+
+Retractions, withdrawals and expressions of concern come from Crossref, which includes the [Retraction Watch](https://retractionwatch.com/) database. Every found reference with a DOI is checked, which adds up to about 35 seconds for 150 references. Run it again after your fixes and the report is replaced. Your draft is never changed.
 
 | you have | do this |
 |---|---|
@@ -129,7 +131,7 @@ Run `/trust-gate:trust-report` in Claude Code to see recent decisions and check 
 - **"Not found" is a prompt to check, not proof of invention.** Some real papers are in none of the three.
 - **Stronger-source suggestions come from PubMed**, so they are useful mainly for health and life-science claims.
 - **Reviewers are models.** The verdicts come from independent Claude runs reading abstracts where there are any, not full texts. The score measures how well an answer's evidence holds up, not ground truth.
-- **What leaves your machine.** The answer or file being checked goes to Claude (through your login or API key) and reference searches go to NCBI PubMed. References PubMed doesn't have (title, author, year and DOI) are also looked up at Crossref, DataCite and doi.org. Nothing goes anywhere else.
+- **What leaves your machine.** The answer or file being checked goes to Claude (through your login or API key) and reference searches go to NCBI PubMed. References PubMed doesn't have (title, author, year and DOI) are also looked up at Crossref, DataCite and doi.org. When you check a file, the DOI of every found reference also goes to Crossref, to look for retractions. Nothing goes anywhere else.
 - **Latency.** Cited answers take about 15–20 seconds longer to finish. References outside PubMed add about a second each, and 45 seconds plus one lookup at most.
 
 ## Development

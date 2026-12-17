@@ -1,5 +1,5 @@
 ---
-description: Check every reference in a draft (.md, .txt) or bibliography (.bib), including for retractions, and save a citation report next to it
+description: Check every reference in a draft (.md, .txt, .tex) or bibliography (.bib), including for retractions, and save a citation report next to it
 argument-hint: <file>
 allowed-tools: Bash(node:*)
 ---

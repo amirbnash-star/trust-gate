@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PubMedClient } from '@/server/pubmed/eutils';
 import type { DocRef, SourceCheck } from '@/core/types';
-import { checkFile, findNotices, refStatus } from '../src/check';
+import { checkFile, findNotices, readTex, refStatus } from '../src/check';
 import type { Asker, AskOptions } from '../src/claude';
 import { loadConfig } from '../src/config';
 import { referenceList, splitReferences } from '../src/detect';
@@ -115,8 +115,8 @@ describe('checkFile', () => {
   });
 
   it('says how to convert a file it cannot read', async () => {
-    const { path, cfg } = file('paper.tex', DRAFT);
-    await expect(checkFile(path, cfg, services())).rejects.toThrow('pandoc paper.tex --citeproc');
+    const { path, cfg } = file('paper.docx', DRAFT);
+    await expect(checkFile(path, cfg, services())).rejects.toThrow('pandoc paper.docx -t plain');
     await expect(checkFile('/no/such/paper.md', cfg, services())).rejects.toThrow('there is no file');
   });
 
@@ -167,6 +167,36 @@ describe('checkFile', () => {
     const { path, target, cfg } = file('notes.md', 'Plain notes.');
     await checkFile(path, cfg, services());
     expect(readFileSync(target, 'utf8')).toContain('No references were read from this file');
+  });
+});
+
+const BIB = REFS.map((r, i) => `@article{k${i},\n  author = {${r.firstAuthor}},\n  title = {${r.title}},\n  year = ${r.year}\n}`).join('\n');
+const TEX = `\\documentclass{article}\n\\begin{document}\nResidual connections ease training \\cite{k0}. They remove overfitting entirely \\cite{k1}.\n% \\bibliography{old}\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n`;
+
+describe('checkFile on LaTeX', () => {
+  it('reads the .bib a .tex draft names, and reviews its claims', async () => {
+    const { path, target, cfg } = file('paper.tex', TEX);
+    writeFileSync(join(path, '../refs.bib'), BIB);
+    const s = services();
+    const summary = await checkFile(path, cfg, s);
+    expect(summary).toContain('4 references: 2 found, 1 not found');
+    expect(summary).toContain('2 claims reviewed: 1 to look at.');
+    expect(s.prompts.some((p) => p.includes('@article{k3'))).toBe(true);
+    expect(s.prompts.some((p) => p.includes('bibliography{old}'))).toBe(false); // commented out
+    expect(readFileSync(target, 'utf8')).toContain('# Citation report: paper.tex');
+  });
+
+  it('reads an inline thebibliography and biblatex resources', () => {
+    const inline = readTex('Text \\cite{he}.\n\\begin{thebibliography}{9}\n\\bibitem{he} He. Deep residual learning. 2016.\n\\end{thebibliography}', '/x');
+    expect(referenceList(inline)).toBe('[he] He. Deep residual learning. 2016.');
+    const { path } = file('main.tex', '\\addbibresource[label=x]{lib.bib}');
+    writeFileSync(join(path, '../lib.bib'), BIB);
+    expect(referenceList(readTex(readFileSync(path, 'utf8'), join(path, '..')))).toContain('@article{k0');
+  });
+
+  it('names a bibliography it cannot find', async () => {
+    const { path, cfg } = file('paper.tex', TEX);
+    await expect(checkFile(path, cfg, services())).rejects.toThrow(/names refs\.bib .* no file at/);
   });
 });
 

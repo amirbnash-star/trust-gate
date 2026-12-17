@@ -19,7 +19,7 @@ Language models cite convincingly, even when the paper doesn't exist or says som
 - **It overrides weak answers.** An answer with a contested, miscited or not-found claim is blocked, and Claude rewrites it. This happens at most twice per prompt, then the answer goes through with a warning, so it never loops.
 - **It keeps an audit trail.** Every decision goes into a local, tamper-evident hash chain. The chain holds the scores, the text of each scored claim and a SHA-256 fingerprint of the answer, but not the full answer.
 - **It stays quiet otherwise.** It only runs when an answer has scholarly citations: DOIs, PMIDs, "Smith et al., 2019" or a numbered reference list. Coding replies are untouched, and so are lists of web links.
-- **It checks whole drafts too.** `/trust-gate:check paper.md` looks up every reference in a draft or `.bib` file, flags any that were retracted, and saves a report next to it (see [Check a paper or a bibliography](#check-a-paper-or-a-bibliography)).
+- **It checks whole drafts too.** `/trust-gate:check paper.md` looks up every reference in a draft (Markdown, text or LaTeX) or `.bib` file, flags any that were retracted, and saves a report next to it (see [Check a paper or a bibliography](#check-a-paper-or-a-bibliography)).
 
 ## Install
 
@@ -50,7 +50,7 @@ Retractions, withdrawals and expressions of concern come from Crossref, which in
 |---|---|
 | `.md` or `.txt` | check it directly |
 | `.bib` | check it directly: every reference, no claims |
-| LaTeX | check the `.bib`, or convert with `pandoc paper.tex --citeproc --bibliography=refs.bib -t plain -o paper.txt` |
+| LaTeX `.tex` | check it directly. The `.bib` files named by `\bibliography` or `\addbibresource` are read from next to it, as is an inline `thebibliography`. Files pulled in with `\input` or `\include` are not followed: check the file that holds the text, or the `.bib` alone |
 | Word | `pandoc paper.docx -t plain -o paper.txt` |
 | PDF | `pdftotext paper.pdf paper.txt` |
 

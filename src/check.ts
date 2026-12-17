@@ -13,7 +13,7 @@ import type { Services } from './main';
 import type { Notice, RegistryClient } from './registry';
 import { mapLimit } from '@/server/util/limit';
 
-const READABLE = ['.md', '.markdown', '.txt', '.bib'];
+const READABLE = ['.md', '.markdown', '.txt', '.bib', '.tex'];
 const MAX_BYTES = 2_000_000;
 /** More than a chat answer's 12: a paper makes more claims. */
 const MIN_CLAIMS = 30;
@@ -151,18 +151,42 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
   return { report: out.join('\n'), summary: counts.join('\n') };
 }
 
+/** A LaTeX draft as text the checker can read: comments dropped, and the reference list put under a "References"
+ * line. That list is the .bib files named by \bibliography or \addbibresource (read from next to the draft), or
+ * an inline thebibliography. Files pulled in with \input or \include are not followed. */
+export function readTex(text: string, dir: string): string {
+  const body = text.replace(/(?<!\\)%.*$/gm, '');
+  const names = [...body.matchAll(/\\(?:bibliography|addbibresource)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)]
+    .flatMap((m) => m[1]!.split(',')).map((n) => n.trim()).filter(Boolean)
+    .map((n) => (extname(n) ? n : n + '.bib'));
+  if (names.length) {
+    const bibs = names.map((n) => {
+      const full = resolve(dir, n);
+      if (extname(full).toLowerCase() !== '.bib') throw new Error(`the draft names ${n} as its bibliography, but only .bib files are read.`);
+      if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`the draft names ${n} as its bibliography, but there is no file at ${full}. Put it next to the draft, or check the .bib on its own.`);
+      return readFileSync(full, 'utf8');
+    });
+    return body + '\n\nReferences\n\n' + bibs.join('\n\n');
+  }
+  return body
+    .replace(/\\begin\{thebibliography\}(?:\{[^}]*\})?/, '\n\nReferences\n')
+    .replace(/\\end\{thebibliography\}/, '')
+    .replace(/\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g, '\n[$1]');
+}
+
 /** Checks `path`, writes the report and returns a short summary for the terminal. */
 export async function checkFile(path: string, cfg: Config, s: Services): Promise<string> {
-  if (!path) throw new Error('give the path of a .md, .txt or .bib file.');
+  if (!path) throw new Error('give the path of a .md, .txt, .tex or .bib file.');
   const full = resolve(path), name = basename(full), ext = extname(full).toLowerCase();
   if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`there is no file at ${full}.`);
   if (!READABLE.includes(ext)) {
-    throw new Error(`it reads .md, .txt and .bib files, not ${ext || 'files without an extension'}. `
-      + (ext === '.tex' ? 'Check your .bib file instead, or convert the paper first: pandoc paper.tex --citeproc --bibliography=refs.bib -t plain -o paper.txt'
-        : ext === '.pdf' ? 'Convert it first: pdftotext paper.pdf paper.txt' : 'Convert it first, for example: pandoc paper.docx -t plain -o paper.txt'));
+    throw new Error(`it reads .md, .txt, .tex and .bib files, not ${ext || 'files without an extension'}. `
+      + (ext === '.pdf' ? 'Convert it first: pdftotext paper.pdf paper.txt' : 'Convert it first, for example: pandoc paper.docx -t plain -o paper.txt'));
   }
   if (statSync(full).size > MAX_BYTES) throw new Error('the file is over 2 MB.');
-  const text = readFileSync(full, 'utf8');
+  const raw = readFileSync(full, 'utf8');
+  const text = ext === '.tex' ? readTex(raw, dirname(full)) : raw;
+  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error('the file and its bibliography are over 2 MB.');
   if (!text.trim()) throw new Error('the file is empty.');
   if (cfg.backend === 'api' && !cfg.apiKey) throw new Error('"backend" is set to "api" but no ANTHROPIC_API_KEY was found. Set "backend" to "auto" to use your Claude Code login.');
 

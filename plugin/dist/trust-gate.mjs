@@ -39370,7 +39370,7 @@ async function analyseAnswer(text, d) {
 }
 
 // src/check.ts
-var READABLE = [".md", ".markdown", ".txt", ".bib"];
+var READABLE = [".md", ".markdown", ".txt", ".bib", ".tex"];
 var MAX_BYTES = 2e6;
 var MIN_CLAIMS = 30;
 var LOOKUP_MS = 4e5;
@@ -39478,15 +39478,31 @@ function buildReport(name, res, runsWanted, notices = { byRef: {}, failed: 0 }, 
   out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', "");
   return { report: out.join("\n"), summary: counts.join("\n") };
 }
+function readTex(text, dir) {
+  const body = text.replace(/(?<!\\)%.*$/gm, "");
+  const names = [...body.matchAll(/\\(?:bibliography|addbibresource)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)].flatMap((m) => m[1].split(",")).map((n) => n.trim()).filter(Boolean).map((n) => extname(n) ? n : n + ".bib");
+  if (names.length) {
+    const bibs = names.map((n) => {
+      const full = resolve(dir, n);
+      if (extname(full).toLowerCase() !== ".bib") throw new Error(`the draft names ${n} as its bibliography, but only .bib files are read.`);
+      if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`the draft names ${n} as its bibliography, but there is no file at ${full}. Put it next to the draft, or check the .bib on its own.`);
+      return readFileSync(full, "utf8");
+    });
+    return body + "\n\nReferences\n\n" + bibs.join("\n\n");
+  }
+  return body.replace(/\\begin\{thebibliography\}(?:\{[^}]*\})?/, "\n\nReferences\n").replace(/\\end\{thebibliography\}/, "").replace(/\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g, "\n[$1]");
+}
 async function checkFile(path4, cfg, s) {
-  if (!path4) throw new Error("give the path of a .md, .txt or .bib file.");
+  if (!path4) throw new Error("give the path of a .md, .txt, .tex or .bib file.");
   const full = resolve(path4), name = basename(full), ext = extname(full).toLowerCase();
   if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`there is no file at ${full}.`);
   if (!READABLE.includes(ext)) {
-    throw new Error(`it reads .md, .txt and .bib files, not ${ext || "files without an extension"}. ` + (ext === ".tex" ? "Check your .bib file instead, or convert the paper first: pandoc paper.tex --citeproc --bibliography=refs.bib -t plain -o paper.txt" : ext === ".pdf" ? "Convert it first: pdftotext paper.pdf paper.txt" : "Convert it first, for example: pandoc paper.docx -t plain -o paper.txt"));
+    throw new Error(`it reads .md, .txt, .tex and .bib files, not ${ext || "files without an extension"}. ` + (ext === ".pdf" ? "Convert it first: pdftotext paper.pdf paper.txt" : "Convert it first, for example: pandoc paper.docx -t plain -o paper.txt"));
   }
   if (statSync(full).size > MAX_BYTES) throw new Error("the file is over 2 MB.");
-  const text = readFileSync(full, "utf8");
+  const raw = readFileSync(full, "utf8");
+  const text = ext === ".tex" ? readTex(raw, dirname(full)) : raw;
+  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error("the file and its bibliography are over 2 MB.");
   if (!text.trim()) throw new Error("the file is empty.");
   if (cfg.backend === "api" && !cfg.apiKey) throw new Error('"backend" is set to "api" but no ANTHROPIC_API_KEY was found. Set "backend" to "auto" to use your Claude Code login.');
   const target = join(dirname(full), name + ".citation-report.md");

@@ -157,6 +157,55 @@ describe('runGate', () => {
     expect(readLedger(join(cfg.dataDir, 'ledger.jsonl'))[0]!.claims[2]!.cite).toBe('proper');
   });
 
+  describe('a real DOI on another title', () => {
+    /** ANSWER's second reference, given a DOI that PubMed holds. Reviewers back every claim. */
+    const run = async (second: Partial<SlimArticle>, registry = fakeRegistry()) => {
+      const { cfg, transcript } = setup(ANSWER);
+      const other: SlimArticle = { ...REAL, pmid: '9', doi: '10.9999/fake.123', title: 'Surgical repair of the torn rotator cuff', authors: ['Jones'], year: 2004, ...second };
+      const base = fakePubmed();
+      const pubmed: PubMedClient = {
+        search: async (t) => (t.includes('10.9999/fake.123') ? ['9'] : base.search(t)),
+        fetch: async (ids) => [...await base.fetch(ids), ...(ids.includes('9') ? [other] : [])],
+      };
+      const out = await runGate({ session_id: 's', transcript_path: transcript }, cfg, () => ({ asker: fakeAsker(() => ['supported', 'yes']), pubmed, registry }));
+      const { cite, mean } = readLedger(join(cfg.dataDir, 'ledger.jsonl'))[0]!.claims[2]!;
+      return { out, cite, mean };
+    };
+
+    it('blocks a made-up paper and names the paper the DOI belongs to', async () => {
+      const { out, cite } = await run({});
+      expect(cite).toBe('not_found');
+      expect(out?.decision).toBe('block');
+      expect(out?.reason).toContain('belongs to a different paper: "Surgical repair of the torn rotator cuff"');
+      expect(out?.reason).not.toMatch(/were verified.*Fakename/);
+    });
+
+    it('passes a real paper that was only given the wrong DOI', async () => {
+      const rec: RegistryRecord = { doi: '10.1/right', title: 'Vitamin D cures influenza in all adults', authors: ['Fakename'], year: 2021, venue: '', kind: 'journal-article', abstract: '' };
+      const { out, cite } = await run({}, { ...fakeRegistry(), searchCrossref: async () => [rec] });
+      expect(cite).toBe('proper');
+      expect(out?.decision).toBeUndefined();
+    });
+
+    it('keeps a loosely titled paper whose author and year fit', async () => {
+      const { out, cite } = await run({ authors: ['Fakename'], year: 2020 });
+      expect(cite).toBe('proper');
+      expect(out?.decision).toBeUndefined();
+    });
+
+    it('does not mark down a title PubMed has translated', async () => {
+      const translated = await run({ authors: ['Fakename'], year: 2021, title: '[Diagnostics of dermatomycoses].' });
+      const loose = await run({ authors: ['Fakename'], year: 2021, title: 'Diagnostics of dermatomycoses.' });
+      expect(translated.mean).toBeGreaterThan(loose.mean);
+    });
+
+    it('still sends it back when the title lookup fails', async () => {
+      const { out, cite } = await run({}, { ...fakeRegistry(), searchCrossref: async () => { throw new Error('down'); } });
+      expect(cite).toBe('not_found');
+      expect(out?.reason).toContain('belongs to a different paper');
+    });
+  });
+
   it('lets the answer through with a warning once revisions are used up', async () => {
     const { cfg, transcript } = setup(ANSWER);
     const svc = () => ({ asker: fakeAsker(), pubmed: fakePubmed(), registry: fakeRegistry() });

@@ -3,14 +3,13 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { cleanDoi } from '@/core/normalise';
-import { titleSim, titleTokens } from '@/core/pubmed-match';
 import type { DocRef, SourceCheck } from '@/core/types';
 import type { ScoredDocClaim } from '@/core/score-document';
 import type { Config } from './config';
 import { CITE_LABEL, LOW_CITES } from './gate';
 import { analyseAnswer, MAX_FILE_REFS, type AnswerResult } from './pipeline';
 import type { Services } from './main';
-import type { Notice, RegistryClient } from './registry';
+import { titleDiffers, type Notice, type RegistryClient } from './registry';
 import { mapLimit } from '@/server/util/limit';
 
 const READABLE = ['.md', '.markdown', '.txt', '.bib', '.tex'];
@@ -29,8 +28,7 @@ export type RefStatus = 'found' | 'differs' | 'not_found' | 'unchecked';
 export function refStatus(r: DocRef, c: SourceCheck | undefined): RefStatus {
   if (c?.status === 'not_found') return 'not_found';
   if (c?.status !== 'verified') return 'unchecked';
-  const known = Object.keys(titleTokens(r.title)).length && Object.keys(titleTokens(c.title)).length;
-  return known && titleSim(r.title, c.title).overlap < 0.6 ? 'differs' : 'found';
+  return titleDiffers(r.title, c.title) ? 'differs' : 'found';
 }
 
 /** A lookup that broke down, as opposed to one that came back empty: worth another try. */

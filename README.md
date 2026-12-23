@@ -13,7 +13,7 @@ The demo replays a real run. Claude was made to cite a paper that doesn't exist.
 
 Language models cite convincingly, even when the paper doesn't exist or says something else. Trust Gate is a Claude Code plugin that scores any answer carrying scholarly citations before you see it. If the evidence doesn't hold up, it makes Claude fix the answer.
 
-- **It verifies sources.** Each cited reference is looked up by DOI, author, year and title: on PubMed first, then in Crossref and DataCite, which cover journals, conferences, books and arXiv in every field.
+- **It verifies sources.** Each cited reference is looked up by DOI, author, year and title: on PubMed first, then in Crossref and DataCite, which cover journals, conferences, books and arXiv in every field. A real DOI attached to a made-up paper doesn't pass: Claude is told which paper the DOI really belongs to.
 - **It scores each claim with Bayesian statistics, not a vibe.** Each claim gets a Beta posterior with a 90% band, built from independent reviewer runs and source quality. You can recompute every score by hand (see [How the score works](#how-the-score-works)).
 - **It prefers stronger evidence.** Cited sources are ranked by credibility. For weak claims it finds systematic reviews and meta-analyses on PubMed.
 - **It overrides weak answers.** An answer with a contested, miscited or not-found claim is blocked, and Claude rewrites it. This happens at most twice per prompt, then the answer goes through with a warning, so it never loops.
@@ -128,6 +128,7 @@ Run `/trust-gate:trust-report` in Claude Code to see recent decisions and check 
 ## Limits
 
 - **Scholarly sources only.** References are verified when PubMed, Crossref or DataCite holds them. Web pages, news and most government reports are still scored, but count as unchecked (×0.5). So does an author–year citation with no title or DOI, and any reference a registry was too slow or unavailable to check.
+- **A DOI that PubMed lists under another title** counts as not found in chat answers, unless the cited author and year fit that paper or the title turns up elsewhere. If the author and year fit, it counts as a close match.
 - **"Not found" is a prompt to check, not proof of invention.** Some real papers are in none of the three.
 - **Stronger-source suggestions come from PubMed**, so they are useful mainly for health and life-science claims.
 - **Reviewers are models.** The verdicts come from independent Claude runs reading abstracts where there are any, not full texts. The score measures how well an answer's evidence holds up, not ground truth.

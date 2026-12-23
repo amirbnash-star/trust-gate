@@ -67,6 +67,7 @@ function fmtSuggestion(x: Suggestion): string {
 
 export function revisionPrompt(
   s: Summary, ranked: RankedSource[], suggestions: Record<string, Suggestion[]>, attempt: number, max: number,
+  wrongDoi: Record<string, string> = {},
 ): string {
   const lines: string[] = [];
   lines.push(`Trust Gate review (revision ${attempt} of ${max}). Your answer was scored with Trust Ledger's Bayesian method: sources were checked on PubMed and in DOI registries, claims by independent reviewer runs, and each claim's score is the mean of a Beta posterior out of 100. These claims scored as low value:`);
@@ -74,6 +75,9 @@ export function revisionPrompt(
   for (const c of s.low) {
     lines.push(`- ${c.id}: "${c.statement}"`);
     lines.push(`  Score ${band(c)}, tier ${c.tier}, ${CITE_LABEL[c.cite]}. Why: ${lowReasons(c).join('; ')}.`);
+    for (const { ref } of c.refs) {
+      if (wrongDoi[ref.id]) lines.push(`  The DOI given for "${ref.title}" belongs to a different paper: "${wrongDoi[ref.id]}".`);
+    }
     const sug = suggestions[c.id] || [];
     if (sug.length) {
       lines.push('  Stronger sources found on PubMed (systematic reviews and meta-analyses first):');

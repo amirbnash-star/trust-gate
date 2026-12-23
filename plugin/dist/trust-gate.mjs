@@ -38496,117 +38496,6 @@ function cleanDoi(d) {
 }
 var sum = (a) => a.reduce((x, y) => x + y, 0);
 
-// src/vendor/trust-ledger/core/pubmed-match.ts
-var TSTOP = {
-  the: 1,
-  and: 1,
-  for: 1,
-  with: 1,
-  from: 1,
-  into: 1,
-  its: 1,
-  their: 1,
-  are: 1,
-  was: 1,
-  were: 1,
-  vs: 1,
-  versus: 1,
-  between: 1,
-  among: 1
-};
-function titleTokens(t) {
-  const out = {};
-  String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").forEach((w) => {
-    if (w.length < 3 || TSTOP[w]) return;
-    if (w.length > 4 && /s$/.test(w) && !/ss$/.test(w)) w = w.slice(0, -1);
-    out[w] = 1;
-  });
-  return out;
-}
-function titleSim(a, b) {
-  const A = titleTokens(a), B = titleTokens(b), ka = Object.keys(A), kb = Object.keys(B);
-  let inter = 0;
-  ka.forEach((k) => {
-    if (B[k]) inter++;
-  });
-  const mn = Math.min(ka.length, kb.length), uni = ka.length + kb.length - inter;
-  return { overlap: mn ? inter / mn : 0, jaccard: uni ? inter / uni : 0 };
-}
-function surnameOf(authors) {
-  const s = String(authors || "").replace(/et al\.?/i, "").trim().split(/[\s,;]+/)[0] || "";
-  return s.toLowerCase().replace(/[^a-z'-]/g, "");
-}
-var JOURNALISH = /journal|lancet|bmj|jama|nature|science|plos|annals|bulletin|review|proceedings|cortex|neuro|medicine|medical|psych|clinical|epidemiol|health|infect|cell|nutrient|pediatr|paediatr|cochrane/i;
-function shouldCheck(s) {
-  const t = normType(s.type);
-  return !!cleanDoi(s.doi) || t === "systematic-review" || t === "peer-reviewed" || t !== "government" && t !== "book" && t !== "news" && t !== "blog" && JOURNALISH.test(String(s.venue || ""));
-}
-function pubmedQueries(s) {
-  const toks = Object.keys(titleTokens(s.title)).filter((w) => !/^\d+$/.test(w)).sort((a, b) => b.length - a.length);
-  const sn = surnameOf(s.authors);
-  const y = parseInt(String(s.year), 10);
-  const qs = [];
-  if (sn && isFinite(y)) {
-    const who = sn + "[Author] AND " + (y - 1) + ":" + (y + 1) + "[dp]";
-    if (toks.length) qs.push(who + " AND " + toks.slice(0, 4).join(" "));
-    if (toks.length > 2) qs.push(who + " AND " + toks.slice(0, 2).join(" "));
-  }
-  if (toks.length) qs.push(toks.slice(0, 6).join(" "));
-  const doi = cleanDoi(s.doi).replace(/"/g, "");
-  if (doi) qs.unshift('"' + doi + '"[aid]');
-  return qs;
-}
-function matchArticle(s, art) {
-  const sim = titleSim(s.title, art.title);
-  const sn = surnameOf(s.authors);
-  const authorOk = !!sn && art.authors.some((n) => String(n).toLowerCase().replace(/[^a-z'-]/g, "") === sn);
-  const sy = parseInt(String(s.year), 10), ay = parseInt(String(art.year), 10);
-  const yearOk = !isFinite(sy) || isFinite(ay) && Math.abs(ay - sy) <= 1;
-  const exact = sim.jaccard >= 0.75 && yearOk;
-  const close = !exact && (authorOk && sim.overlap >= 0.6 || authorOk && yearOk && sim.overlap >= 0.35 || !sn && yearOk && sim.overlap >= 0.75);
-  return { exact, close, score: sim.jaccard + sim.overlap + (authorOk ? 0.5 : 0) + (yearOk ? 0.25 : 0) };
-}
-function typeFromPubmed(types) {
-  const t = (types || []).join("|");
-  return /Systematic Review|Meta-Analysis/i.test(t) ? "systematic-review" : "peer-reviewed";
-}
-function judgeCandidates(s, arts) {
-  const doi = cleanDoi(s.doi).toLowerCase();
-  const byDoi = doi ? arts.filter((a) => cleanDoi(a.doi).toLowerCase() === doi)[0] : void 0;
-  if (byDoi)
-    return {
-      status: "verified",
-      match: "exact",
-      pmid: byDoi.pmid,
-      doi: byDoi.doi,
-      title: byDoi.title,
-      journal: byDoi.journal,
-      year: byDoi.year,
-      type: typeFromPubmed(byDoi.types)
-    };
-  let best = null;
-  let bestM = null;
-  arts.forEach((a) => {
-    const m = matchArticle(s, a);
-    if ((m.exact || m.close) && (!bestM || m.score > bestM.score)) {
-      best = a;
-      bestM = m;
-    }
-  });
-  if (!best || !bestM) return { status: "not_found", candidates: arts.length };
-  const b = best, bm = bestM;
-  return {
-    status: "verified",
-    match: bm.exact ? "exact" : "close",
-    pmid: b.pmid,
-    doi: b.doi,
-    title: b.title,
-    journal: b.journal,
-    year: b.year,
-    type: typeFromPubmed(b.types)
-  };
-}
-
 // src/gate.ts
 var CITE_LABEL = {
   proper: "Properly cited",
@@ -38654,13 +38543,16 @@ function fmtSuggestion(x) {
   const id = [x.doi ? "doi:" + x.doi : "", "PMID " + x.pmid].filter(Boolean).join(", ");
   return `  - ${x.title} ${x.journal}${x.year ? " " + x.year : ""} [${x.type}] (${id})`;
 }
-function revisionPrompt(s, ranked, suggestions, attempt, max) {
+function revisionPrompt(s, ranked, suggestions, attempt, max, wrongDoi = {}) {
   const lines = [];
   lines.push(`Trust Gate review (revision ${attempt} of ${max}). Your answer was scored with Trust Ledger's Bayesian method: sources were checked on PubMed and in DOI registries, claims by independent reviewer runs, and each claim's score is the mean of a Beta posterior out of 100. These claims scored as low value:`);
   lines.push("");
   for (const c of s.low) {
     lines.push(`- ${c.id}: "${c.statement}"`);
     lines.push(`  Score ${band(c)}, tier ${c.tier}, ${CITE_LABEL[c.cite]}. Why: ${lowReasons(c).join("; ")}.`);
+    for (const { ref } of c.refs) {
+      if (wrongDoi[ref.id]) lines.push(`  The DOI given for "${ref.title}" belongs to a different paper: "${wrongDoi[ref.id]}".`);
+    }
     const sug = suggestions[c.id] || [];
     if (sug.length) {
       lines.push("  Stronger sources found on PubMed (systematic reviews and meta-analyses first):");
@@ -38852,6 +38744,117 @@ function scoreDocument(an) {
     })
   ) / claims.length : 0;
   return { N, claims, counts, cites, agreement };
+}
+
+// src/vendor/trust-ledger/core/pubmed-match.ts
+var TSTOP = {
+  the: 1,
+  and: 1,
+  for: 1,
+  with: 1,
+  from: 1,
+  into: 1,
+  its: 1,
+  their: 1,
+  are: 1,
+  was: 1,
+  were: 1,
+  vs: 1,
+  versus: 1,
+  between: 1,
+  among: 1
+};
+function titleTokens(t) {
+  const out = {};
+  String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").forEach((w) => {
+    if (w.length < 3 || TSTOP[w]) return;
+    if (w.length > 4 && /s$/.test(w) && !/ss$/.test(w)) w = w.slice(0, -1);
+    out[w] = 1;
+  });
+  return out;
+}
+function titleSim(a, b) {
+  const A = titleTokens(a), B = titleTokens(b), ka = Object.keys(A), kb = Object.keys(B);
+  let inter = 0;
+  ka.forEach((k) => {
+    if (B[k]) inter++;
+  });
+  const mn = Math.min(ka.length, kb.length), uni = ka.length + kb.length - inter;
+  return { overlap: mn ? inter / mn : 0, jaccard: uni ? inter / uni : 0 };
+}
+function surnameOf(authors) {
+  const s = String(authors || "").replace(/et al\.?/i, "").trim().split(/[\s,;]+/)[0] || "";
+  return s.toLowerCase().replace(/[^a-z'-]/g, "");
+}
+var JOURNALISH = /journal|lancet|bmj|jama|nature|science|plos|annals|bulletin|review|proceedings|cortex|neuro|medicine|medical|psych|clinical|epidemiol|health|infect|cell|nutrient|pediatr|paediatr|cochrane/i;
+function shouldCheck(s) {
+  const t = normType(s.type);
+  return !!cleanDoi(s.doi) || t === "systematic-review" || t === "peer-reviewed" || t !== "government" && t !== "book" && t !== "news" && t !== "blog" && JOURNALISH.test(String(s.venue || ""));
+}
+function pubmedQueries(s) {
+  const toks = Object.keys(titleTokens(s.title)).filter((w) => !/^\d+$/.test(w)).sort((a, b) => b.length - a.length);
+  const sn = surnameOf(s.authors);
+  const y = parseInt(String(s.year), 10);
+  const qs = [];
+  if (sn && isFinite(y)) {
+    const who = sn + "[Author] AND " + (y - 1) + ":" + (y + 1) + "[dp]";
+    if (toks.length) qs.push(who + " AND " + toks.slice(0, 4).join(" "));
+    if (toks.length > 2) qs.push(who + " AND " + toks.slice(0, 2).join(" "));
+  }
+  if (toks.length) qs.push(toks.slice(0, 6).join(" "));
+  const doi = cleanDoi(s.doi).replace(/"/g, "");
+  if (doi) qs.unshift('"' + doi + '"[aid]');
+  return qs;
+}
+function matchArticle(s, art) {
+  const sim = titleSim(s.title, art.title);
+  const sn = surnameOf(s.authors);
+  const authorOk = !!sn && art.authors.some((n) => String(n).toLowerCase().replace(/[^a-z'-]/g, "") === sn);
+  const sy = parseInt(String(s.year), 10), ay = parseInt(String(art.year), 10);
+  const yearOk = !isFinite(sy) || isFinite(ay) && Math.abs(ay - sy) <= 1;
+  const exact = sim.jaccard >= 0.75 && yearOk;
+  const close = !exact && (authorOk && sim.overlap >= 0.6 || authorOk && yearOk && sim.overlap >= 0.35 || !sn && yearOk && sim.overlap >= 0.75);
+  return { exact, close, score: sim.jaccard + sim.overlap + (authorOk ? 0.5 : 0) + (yearOk ? 0.25 : 0) };
+}
+function typeFromPubmed(types) {
+  const t = (types || []).join("|");
+  return /Systematic Review|Meta-Analysis/i.test(t) ? "systematic-review" : "peer-reviewed";
+}
+function judgeCandidates(s, arts) {
+  const doi = cleanDoi(s.doi).toLowerCase();
+  const byDoi = doi ? arts.filter((a) => cleanDoi(a.doi).toLowerCase() === doi)[0] : void 0;
+  if (byDoi)
+    return {
+      status: "verified",
+      match: "exact",
+      pmid: byDoi.pmid,
+      doi: byDoi.doi,
+      title: byDoi.title,
+      journal: byDoi.journal,
+      year: byDoi.year,
+      type: typeFromPubmed(byDoi.types)
+    };
+  let best = null;
+  let bestM = null;
+  arts.forEach((a) => {
+    const m = matchArticle(s, a);
+    if ((m.exact || m.close) && (!bestM || m.score > bestM.score)) {
+      best = a;
+      bestM = m;
+    }
+  });
+  if (!best || !bestM) return { status: "not_found", candidates: arts.length };
+  const b = best, bm = bestM;
+  return {
+    status: "verified",
+    match: bm.exact ? "exact" : "close",
+    pmid: b.pmid,
+    doi: b.doi,
+    title: b.title,
+    journal: b.journal,
+    year: b.year,
+    type: typeFromPubmed(b.types)
+  };
 }
 
 // src/vendor/trust-ledger/server/pubmed/check.ts
@@ -39206,6 +39209,14 @@ var bothSpellings = (w) => {
   return !bare || bare === w ? w : `(${w} OR ${bare})`;
 };
 var noTex = (s) => s.replace(/\\[a-zA-Z]+/g, " ");
+function titleDiffers(cited, found) {
+  const known = Object.keys(titleTokens(cited)).length && Object.keys(titleTokens(found)).length;
+  return !!known && titleSim(cited, found).overlap < 0.6;
+}
+function sharesAuthor(cited, authors) {
+  const known = new Set(authors.flatMap(fold));
+  return fold(cited).some((w) => w.length > 1 && w !== "et" && w !== "al" && known.has(w));
+}
 function matchRecord(r, rec) {
   const cites = noTex(r.title), title = noTex(rec.title), main = title.split(/[:?]\s/)[0];
   if (Math.max(titleSim(cites, title).jaccard, titleSim(cites, main).jaccard) < 0.75) return null;
@@ -39289,6 +39300,21 @@ async function recheckNotFound(refs, checks, reg, budgetMs = 45e3, all = false) 
 
 // src/pipeline.ts
 var MAX_FILE_REFS = 150;
+function distrustDoiOnly(refs, checks, arts) {
+  const out = { ...checks }, otherTitle = {};
+  for (const r of refs) {
+    const c = checks[r.id];
+    if (c?.status !== "verified" || !titleDiffers(r.title, c.title)) continue;
+    const yearFits = r.year === "" || c.year === "" || Math.abs(r.year - c.year) <= 1;
+    if (yearFits && sharesAuthor(r.authors, arts[c.pmid]?.authors ?? [])) {
+      if (!c.title.startsWith("[")) out[r.id] = { ...c, match: "close" };
+    } else {
+      out[r.id] = { status: "not_found", candidates: 1 };
+      otherTitle[r.id] = c.title;
+    }
+  }
+  return { checks: out, otherTitle };
+}
 var BATCH = 20;
 async function fileRefs(text, body, refsOnly, asker) {
   const list2 = refsOnly ? text : referenceList(text);
@@ -39327,7 +39353,13 @@ async function analyseAnswer(text, d) {
     if (file2 || used.has(r.id)) srcs[r.id] = r;
   });
   const { checks: pubmedChecks, arts } = Object.keys(srcs).length ? await checkItems(srcs, d.pubmed) : { checks: {}, arts: {} };
-  const { checks, abstracts } = await (file2 ? recheckNotFound(refs, pubmedChecks, d.registry, file2.lookupsUntil - Date.now(), true) : recheckNotFound(refs, pubmedChecks, d.registry));
+  const { checks: trusted, otherTitle } = file2 ? { checks: pubmedChecks, otherTitle: {} } : distrustDoiOnly(refs, pubmedChecks, arts);
+  const { checks, abstracts } = await (file2 ? recheckNotFound(refs, trusted, d.registry, file2.lookupsUntil - Date.now(), true) : recheckNotFound(refs, trusted, d.registry));
+  const wrongDoi = {};
+  for (const [id, title] of Object.entries(otherTitle)) {
+    if (checks[id]?.status === "error") checks[id] = { status: "not_found", candidates: 1 };
+    if (checks[id]?.status === "not_found") wrongDoi[id] = title;
+  }
   const groups = [];
   for (let i = 0; i < claims.length; i += BATCH) groups.push(claims.slice(i, i + BATCH));
   const runs = [];
@@ -39366,7 +39398,7 @@ async function analyseAnswer(text, d) {
     runs,
     checks: [{ method: DOC_METHOD, source: "pubmed+doi-registries", checkedAt: (/* @__PURE__ */ new Date()).toISOString(), checks }]
   };
-  return { analysis, score: scoreDocument(analysis), arts, refs };
+  return { analysis, score: scoreDocument(analysis), arts, refs, wrongDoi };
 }
 
 // src/check.ts
@@ -39379,8 +39411,7 @@ var NOTICE_MS = 9e4;
 function refStatus(r, c) {
   if (c?.status === "not_found") return "not_found";
   if (c?.status !== "verified") return "unchecked";
-  const known = Object.keys(titleTokens(r.title)).length && Object.keys(titleTokens(c.title)).length;
-  return known && titleSim(r.title, c.title).overlap < 0.6 ? "differs" : "found";
+  return titleDiffers(r.title, c.title) ? "differs" : "found";
 }
 var lookupFailed = (c) => !c || c.status === "error";
 var doiOf = (r, c) => c?.status === "verified" && (cleanDoi(c.doi) || cleanDoi(r.doi)) || "";
@@ -39940,7 +39971,7 @@ Warning: ${sum2.low.length} claim(s) still score low after ${attempt} revision(s
       record("revise");
       return {
         decision: "block",
-        reason: revisionPrompt(sum2, ranked, suggestions, attempt + 1, cfg.maxRevisions),
+        reason: revisionPrompt(sum2, ranked, suggestions, attempt + 1, cfg.maxRevisions, res.wrongDoi),
         systemMessage: `${card}
 ${sum2.low.length} low-value claim(s): sending the answer back for revision ${attempt + 1} of ${cfg.maxRevisions}.`
       };

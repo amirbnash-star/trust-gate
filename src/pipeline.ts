@@ -14,7 +14,7 @@ import {
   CLAIMS_SCHEMA, REFS_SCHEMA, REVIEW_SCHEMA, claimsPrompt, inlineRefsPrompt, normaliseClaims, normaliseRefs,
   normaliseVerdicts, refsPrompt, reviewPrompt,
 } from './prompts';
-import { recheckNotFound, type RegistryClient } from './registry';
+import { recheckNotFound, sharesAuthor, titleDiffers, type RegistryClient } from './registry';
 
 export interface Deps {
   asker: Asker;
@@ -40,6 +40,28 @@ export interface AnswerResult {
   score: DocumentScore;
   arts: Record<string, SlimArticle>;
   refs: DocRef[];
+  /** By reference id: the title a cited DOI really belongs to, when the cited work itself was not found (or could not be looked up). Chat answers only. */
+  wrongDoi: Record<string, string>;
+}
+
+/** PubMed matches on the DOI alone, so a made-up paper given a real DOI looks verified. Takes that back when the
+ * title is clearly another one: a "close" match if the author and year still fit (the right paper, loosely
+ * titled), otherwise "not found", which sends the reference on to be looked up by its title. */
+function distrustDoiOnly(refs: DocRef[], checks: Record<string, SourceCheck>, arts: Record<string, SlimArticle>) {
+  const out = { ...checks }, otherTitle: Record<string, string> = {};
+  for (const r of refs) {
+    const c = checks[r.id];
+    if (c?.status !== 'verified' || !titleDiffers(r.title, c.title)) continue;
+    const yearFits = r.year === '' || c.year === '' || Math.abs(r.year - c.year) <= 1;
+    if (yearFits && sharesAuthor(r.authors, arts[c.pmid]?.authors ?? [])) {
+      // PubMed puts its own translation of a non-English title in brackets, so that difference means nothing.
+      if (!c.title.startsWith('[')) out[r.id] = { ...c, match: 'close' };
+    } else {
+      out[r.id] = { status: 'not_found', candidates: 1 };
+      otherTitle[r.id] = c.title;
+    }
+  }
+  return { checks: out, otherTitle };
 }
 
 const BATCH = 20;
@@ -92,10 +114,19 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
     ? await checkItems(srcs, d.pubmed)
     : { checks: {} as Record<string, SourceCheck>, arts: {} as Record<string, SlimArticle> };
 
+  // A file's report shows a wrong title as its own finding ("Different title"), so only chat answers need this.
+  const { checks: trusted, otherTitle } = file ? { checks: pubmedChecks, otherTitle: {} } : distrustDoiOnly(refs, pubmedChecks, arts);
+
   // PubMed is biomedical only: look for the rest in the DOI registries before calling anything "not found".
   const { checks, abstracts } = await (file
-    ? recheckNotFound(refs, pubmedChecks, d.registry, file.lookupsUntil - Date.now(), true)
-    : recheckNotFound(refs, pubmedChecks, d.registry));
+    ? recheckNotFound(refs, trusted, d.registry, file.lookupsUntil - Date.now(), true)
+    : recheckNotFound(refs, trusted, d.registry));
+  const wrongDoi: Record<string, string> = {};
+  for (const [id, title] of Object.entries(otherTitle)) {
+    // Even if the title lookup failed, the DOI is known to be another paper's: send it back rather than let it through.
+    if (checks[id]?.status === 'error') checks[id] = { status: 'not_found', candidates: 1 };
+    if (checks[id]?.status === 'not_found') wrongDoi[id] = title;
+  }
 
   // 4. N independent review runs, each in batches of 20 claims.
   const groups: DocClaim[][] = [];
@@ -129,5 +160,5 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
     runs,
     checks: [{ method: DOC_METHOD, source: 'pubmed+doi-registries', checkedAt: new Date().toISOString(), checks }],
   };
-  return { analysis, score: scoreDocument(analysis), arts, refs };
+  return { analysis, score: scoreDocument(analysis), arts, refs, wrongDoi };
 }

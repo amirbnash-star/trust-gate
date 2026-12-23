@@ -115,7 +115,7 @@ export async function runGate(
       record('revise');
       return {
         decision: 'block',
-        reason: revisionPrompt(sum, ranked, suggestions, attempt + 1, cfg.maxRevisions),
+        reason: revisionPrompt(sum, ranked, suggestions, attempt + 1, cfg.maxRevisions, res.wrongDoi),
         systemMessage: `${card}\n${sum.low.length} low-value claim(s): sending the answer back for revision ${attempt + 1} of ${cfg.maxRevisions}.`,
       };
     })(), timeoutMs);

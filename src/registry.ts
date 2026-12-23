@@ -152,6 +152,18 @@ const bothSpellings = (w: string) => {
 /** A title without LaTeX commands, which a citation and a registry rarely write the same way. */
 const noTex = (s: string) => s.replace(/\\[a-zA-Z]+/g, ' ');
 
+/** Whether a record's title is clearly not the cited one. A title that can't be compared never counts as different. */
+export function titleDiffers(cited: string, found: string): boolean {
+  const known = Object.keys(titleTokens(cited)).length && Object.keys(titleTokens(found)).length;
+  return !!known && titleSim(cited, found).overlap < 0.6;
+}
+
+/** Whether one of the cited names is among the record's authors. */
+export function sharesAuthor(cited: string, authors: string[]): boolean {
+  const known = new Set(authors.flatMap(fold));
+  return fold(cited).some((w) => w.length > 1 && w !== 'et' && w !== 'al' && known.has(w));
+}
+
 /** Stricter than the PubMed matcher, because the registries are far larger: the title must agree, and so must
  * the author when one is cited. The year decides between an exact and a close match. */
 export function matchRecord(r: DocRef, rec: RegistryRecord): 'exact' | 'close' | null {

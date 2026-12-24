@@ -1,0 +1,43 @@
+name: Wrong result
+description: Trust Gate called a real reference fake, missed a fake one, or scored a claim wrongly.
+title: "Wrong result: "
+labels: ["wrong result"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. Each wrong result you report becomes a test case.
+        **Do not paste unpublished text.** Give only the reference itself, which is usually public already.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - A real reference was "Not found" or "Different title"
+        - A made-up reference was "Found"
+        - A retraction was missed, or a paper was flagged by mistake
+        - A claim score looks wrong
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: The reference
+      description: As it appears in your reference list or .bib, with the DOI if it has one.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should it have said?
+      description: For a real paper, a link to where it is published helps most.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Trust Gate version
+      description: Shown by `/plugin` in Claude Code.
+      placeholder: "0.5.0"

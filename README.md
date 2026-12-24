@@ -134,6 +134,10 @@ Run `/trust-gate:trust-report` in Claude Code to see recent decisions and check 
 - **What leaves your machine.** The answer or file being checked goes to Claude (through your login or API key) and reference searches go to NCBI PubMed. References PubMed doesn't have (title, author, year and DOI) are also looked up at Crossref, DataCite and doi.org. When you check a file, the DOI of every found reference also goes to Crossref, to look for retractions. Nothing goes anywhere else.
 - **Latency.** Cited answers take about 15–20 seconds longer to finish. References outside PubMed add about a second each, and 45 seconds plus one lookup at most.
 
+## Feedback
+
+Every report ends with a link to two short forms: one for a wrong result (a real paper called fake, a fake one missed), one for telling us how a check went. Neither asks for text from your paper. Each wrong result becomes a test case.
+
 ## Development
 
 ```bash

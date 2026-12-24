@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PubMedClient } from '@/server/pubmed/eutils';
 import type { DocRef, SourceCheck } from '@/core/types';
-import { checkFile, findNotices, readTex, refStatus } from '../src/check';
+import { checkFile, FEEDBACK_URL, findNotices, readTex, refStatus } from '../src/check';
 import type { Asker, AskOptions } from '../src/claude';
 import { loadConfig } from '../src/config';
 import { referenceList, splitReferences } from '../src/detect';
@@ -82,6 +82,17 @@ describe('checkFile', () => {
     expect(first).not.toContain('Knuth'); // a book no registry lists is not an accusation
     expect(rest).toMatch(/Vaswani 2017.*\| Found \| <https:\/\/doi\.org\/10\.48550\/arxiv\.1706\.03762>/);
     expect(rest).toMatch(/Knuth 1984.*\| Not listed/);
+  });
+
+  it('ends the report with a feedback link to forms that ask for no paper text', async () => {
+    const { path, target, cfg } = file('paper.md', DRAFT);
+    await checkFile(path, cfg, services());
+    const report = readFileSync(target, 'utf8');
+    expect(report.trimEnd().split('\n').at(-1)).toContain(`[tell us](${FEEDBACK_URL})`);
+    expect(FEEDBACK_URL).toBe('https://github.com/amirbnash-star/trust-gate/issues/new/choose');
+    for (const form of ['wrong-result.yml', 'i-checked-a-paper.yml']) {
+      expect(readFileSync(join(__dirname, '..', '.github', 'ISSUE_TEMPLATE', form), 'utf8')).toContain('Do not paste unpublished text');
+    }
   });
 
   it('keeps text from the draft from breaking the report or adding HTML', async () => {

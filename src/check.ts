@@ -147,6 +147,7 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
   out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right.');
   out.push('- Retractions come from Crossref, which includes the Retraction Watch database. Only found references with a DOI are checked.');
   out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', '');
+  out.push('## Something wrong?', '', `If a result was wrong, or the check caught something you fixed, [tell us](${FEEDBACK_URL}). It takes two minutes and needs no text from your paper.`, '');
 
   return { report: out.join('\n'), summary: counts.join('\n') };
 }
@@ -154,6 +155,9 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
 /** A LaTeX draft as text the checker can read: comments dropped, and the reference list put under a "References"
  * line. That list is the .bib files named by \bibliography or \addbibresource (read from next to the draft), or
  * an inline thebibliography. Files pulled in with \input or \include are not followed. */
+/** Where the report sends readers to say what went wrong or right (the repo's issue forms). */
+export const FEEDBACK_URL = 'https://github.com/amirbnash-star/trust-gate/issues/new/choose';
+
 export function readTex(text: string, dir: string): string {
   const body = text.replace(/(?<!\\)%.*$/gm, '');
   const names = [...body.matchAll(/\\(?:bibliography|addbibresource)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)]

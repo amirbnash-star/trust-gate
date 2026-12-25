@@ -46,6 +46,18 @@ Every reference is looked up, and the main claims (30 by default) are reviewed a
 
 Retractions, withdrawals and expressions of concern come from Crossref, which includes the [Retraction Watch](https://retractionwatch.com/) database. Every found reference with a DOI is checked, which adds up to about 35 seconds for 150 references. Run it again after your fixes and the report is replaced. Your draft is never changed.
 
+**See one first:** [a sample report](docs/sample/references.bib.citation-report.md) for a [7-entry bibliography](docs/sample/references.bib). It catches a retracted paper, an invented one, and a made-up title on a real paper's DOI. The other four are real papers and are found. To run it yourself after installing, download the file, then check it in Claude Code:
+
+```bash
+curl -O https://raw.githubusercontent.com/amirbnash-star/trust-gate/main/docs/sample/references.bib
+```
+
+```
+/trust-gate:check references.bib
+```
+
+The sample's lookups are real. A small script split the file into entries, a step Claude does in your runs. A bibliography has no claims to review, so the sample doesn't show that part of the report.
+
 | you have | do this |
 |---|---|
 | `.md` or `.txt` | check it directly |

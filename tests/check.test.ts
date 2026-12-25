@@ -1,11 +1,12 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PubMedClient } from '@/server/pubmed/eutils';
 import type { DocRef, SourceCheck } from '@/core/types';
 import { checkFile, FEEDBACK_URL, findNotices, readTex, refStatus } from '../src/check';
-import type { Asker, AskOptions } from '../src/claude';
+import { createCliAsker, type Asker, type AskOptions } from '../src/claude';
 import { loadConfig } from '../src/config';
 import { referenceList, splitReferences } from '../src/detect';
 import type { runGate as RunGate, Services } from '../src/main';
@@ -243,5 +244,27 @@ describe('the hook after a check', () => {
       { message: { role: 'assistant', content: [{ type: 'text', text: 'Not found: (Fakename et al., 2021).' }] } },
     ].map((l) => JSON.stringify(l)).join('\n'));
     expect(await runGate({ session_id: 's', transcript_path: path }, cfg, () => { throw new Error('should not score'); })).toBeNull();
+  });
+});
+
+describe('sample report in docs/sample', () => {
+  const read = (name: string) => readFileSync(new URL('../docs/sample/' + name, import.meta.url), 'utf8');
+  const headings = (s: string) => s.split('\n').filter((l) => /^#+ /.test(l));
+
+  // Runs the real CLI asker against the script that rebuilds the sample. Lookups are faked, so results differ.
+  it('covers every entry and has the layout reports have today', async () => {
+    const bib = read('references.bib'), sample = read('references.bib.citation-report.md');
+    const { path, target, cfg } = file('references.bib', bib);
+    const asker = createCliAsker('unused', fileURLToPath(new URL('../scripts/bib-reader.mjs', import.meta.url)));
+    await checkFile(path, cfg, { ...services(), asker });
+    const keys = [...bib.matchAll(/^@\w+\{([^,]+),/gm)].map((m) => m[1]!);
+    expect(keys).toHaveLength(7);
+    const fresh = readFileSync(target, 'utf8');
+    for (const k of keys) {
+      expect(sample).toContain(`| ${k} |`);
+      expect(fresh).toContain(`| ${k} |`);
+    }
+    expect(headings(sample)).toEqual(headings(fresh));
+    expect(sample.slice(sample.indexOf('## What this does not cover'))).toBe(fresh.slice(fresh.indexOf('## What this does not cover')));
   });
 });

@@ -1,0 +1,57 @@
+name: I checked a paper
+description: Tell us how a check went, good or bad. Two minutes, and it decides what gets built next.
+title: "Checked a paper: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste unpublished text or your report.** The questions below need none of it.
+  - type: input
+    id: field
+    attributes:
+      label: Your field
+      placeholder: "e.g. NLP, epidemiology, economics"
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: What did you check?
+      options:
+        - LaTeX (.tex)
+        - BibTeX (.bib)
+        - Markdown or plain text
+        - Something I converted from Word or PDF
+    validations:
+      required: true
+  - type: dropdown
+    id: caught
+    attributes:
+      label: Did it find something you fixed before submitting?
+      options:
+        - Yes, a reference that did not exist or had the wrong details
+        - Yes, a retracted paper
+        - Yes, a claim its source did not back
+        - No, but it was useful to know the list was clean
+        - No, it was not useful
+    validations:
+      required: true
+  - type: textarea
+    id: missing
+    attributes:
+      label: What stopped it from being more useful?
+      description: Setup, speed, file types, wrong results, the report itself, anything.
+  - type: dropdown
+    id: share
+    attributes:
+      label: Would you want a report you could send to co-authors, a supervisor or an editor?
+      options:
+        - "Yes"
+        - "Maybe"
+        - "No"
+  - type: input
+    id: contact
+    attributes:
+      label: Can we follow up? (optional)
+      description: Leave a way to reach you only if you are happy for it to be public on this page.

@@ -39476,8 +39476,10 @@ function buildReport(name, res, runsWanted, notices = { byRef: {}, failed: 0 }, 
   out.push('- "Found" means a matching record exists. It does not mean every detail of the reference is right.');
   out.push("- Retractions come from Crossref, which includes the Retraction Watch database. Only found references with a DOI are checked.");
   out.push('- "Not listed" is not a warning sign. The registries do not cover every book, report or web page, so check these yourself.', "");
+  out.push("## Something wrong?", "", `If a result was wrong, or the check caught something you fixed, [tell us](${FEEDBACK_URL}). It takes two minutes and needs no text from your paper.`, "");
   return { report: out.join("\n"), summary: counts.join("\n") };
 }
+var FEEDBACK_URL = "https://github.com/amirbnash-star/trust-gate/issues/new/choose";
 function readTex(text, dir) {
   const body = text.replace(/(?<!\\)%.*$/gm, "");
   const names = [...body.matchAll(/\\(?:bibliography|addbibresource)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)].flatMap((m) => m[1].split(",")).map((n) => n.trim()).filter(Boolean).map((n) => extname(n) ? n : n + ".bib");

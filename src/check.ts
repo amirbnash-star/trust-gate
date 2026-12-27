@@ -18,6 +18,10 @@ const MAX_BYTES = 2_000_000;
 /** More than a chat answer's 12: a paper makes more claims. */
 const MIN_CLAIMS = 30;
 const LOOKUP_MS = 400_000;
+/** Claims and reviews get until this long after the start, and retraction lookups until NOTICES_END_MS. A lookup
+ * already under way can overrun by a minute, which still fits the 570 s the whole check may take (main.ts). */
+const REVIEW_MS = 450_000;
+const NOTICES_END_MS = 500_000;
 const TITLE = '# Citation report: ';
 /** Time allowed for the retraction lookups, after the references are found. About 35 s for 150 references. */
 const NOTICE_MS = 90_000;
@@ -91,17 +95,22 @@ export function buildReport(name: string, res: AnswerResult, runsWanted: number,
   const flagged = rows.filter((x) => notices.byRef[x.r.id]);
   const label: Record<RefStatus, string> = { found: 'Found', differs: 'Different title', not_found: 'Not found', unchecked: 'Not listed' };
 
+  const reviewed = score.claims.length ? `${many(score.claims.length, 'claim')} reviewed: ${bad.length} to look at.` : '';
+  // Can quote an error message, so it is escaped below.
+  const claimsLine = [reviewed, res.claimsGap].filter(Boolean).join(' ') || 'No claims were reviewed.';
   const counts = [
     `${many(refs.length, 'reference')}: ${of('found').length} found, ${of('not_found').length} not found, ${of('differs').length} found under a different title, ${of('unchecked').length} could not be checked.`,
     ...(failed ? [`${many(failed, 'lookup')} failed or ran out of time. Run the check again later to complete them.`] : []),
     `${flagged.length} retracted, withdrawn or under an expression of concern.`
       + (notices.failed ? ` ${many(notices.failed, 'reference')} could not be checked for retractions; run the check again later.` : ''),
-    score.claims.length ? `${many(score.claims.length, 'claim')} reviewed: ${bad.length} to look at.` : 'No claims were reviewed.',
+    claimsLine,
   ];
-  const out = [TITLE + md(name), '', `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, '', ...counts.map((x) => '- ' + x), ''];
+  const out = [TITLE + md(name), '', `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, '', ...counts.map((x) => '- ' + (x === claimsLine ? md(x) : x)), ''];
 
   out.push('## Look at these first', '');
-  if (!of('not_found').length && !of('differs').length && !flagged.length && !bad.length) out.push('Nothing was flagged.', '');
+  if (!of('not_found').length && !of('differs').length && !flagged.length && !bad.length) {
+    out.push(!res.claimsGap ? 'Nothing was flagged.' : `Nothing was flagged in the references${score.claims.length ? ' or the claims that were reviewed' : ''}. ${score.claims.length ? 'Some claims' : 'The claims'} were not checked.`, '');
+  }
   if (flagged.length) {
     out.push('**References that were retracted, withdrawn or given an expression of concern.** Read the notice. If you still cite the paper, say so in the text.', '');
     flagged.forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}. ${noticeText(notices.byRef[r.id]!)}`));
@@ -198,12 +207,13 @@ export async function checkFile(path: string, cfg: Config, s: Services): Promise
   // Checking again replaces an earlier report, but never a file that isn't one.
   if (existsSync(target) && !readFileSync(target, 'utf8').startsWith(TITLE)) throw new Error(`${target} exists and is not a Trust Gate report. Move it first.`);
 
+  const start = Date.now();
   const res = await analyseAnswer(text, {
     ...s, runs: cfg.runs, maxClaims: Math.max(MIN_CLAIMS, cfg.maxClaims),
-    file: { name, refsOnly: ext === '.bib', lookupsUntil: Date.now() + LOOKUP_MS },
+    file: { name, refsOnly: ext === '.bib', lookupsUntil: start + LOOKUP_MS, reviewsUntil: start + REVIEW_MS },
   });
   const checks = res.analysis.checks?.[0]?.checks ?? {};
-  const notices = await findNotices(res.refs, checks, s.registry);
+  const notices = await findNotices(res.refs, checks, s.registry, Math.min(NOTICE_MS, start + NOTICES_END_MS - Date.now()));
   const { report, summary } = buildReport(name, res, cfg.runs, notices);
   writeFileSync(target, report, { mode: 0o600 });
   return `${summary}\nReport: ${target}`;

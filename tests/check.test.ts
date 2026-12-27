@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PubMedClient } from '@/server/pubmed/eutils';
 import type { DocRef, SourceCheck } from '@/core/types';
 import { checkFile, FEEDBACK_URL, findNotices, readTex, refStatus } from '../src/check';
@@ -172,6 +172,57 @@ describe('checkFile', () => {
     expect(await findNotices(refs, checks, flaky)).toEqual({ byRef: {}, failed: 1 });
     expect(asked.sort()).toEqual(['10.1/a', '10.1/b']); // no DOI, no lookup
     expect((await findNotices(refs, checks, flaky, 0)).failed).toBe(2); // out of time
+  });
+
+  /** The usual services, except that prompts starting with `start` get `reply` instead. */
+  const failing = (start: string, reply: () => Promise<never>): Services => {
+    const s = services();
+    return { ...s, asker: { usage: s.asker.usage, ask: (o) => (o.prompt.startsWith(start) ? reply() : s.asker.ask(o)) } };
+  };
+
+  it('still reports the references when no reviewer finishes, and says the claims were not checked', async () => {
+    const { path, target, cfg } = file('paper.md', DRAFT);
+    const summary = await checkFile(path, cfg, failing('You are reviewer', async () => { throw new Error('claude CLI error: usage | limit reached'); }));
+    expect(summary).toContain('4 references: 2 found, 1 not found');
+    expect(summary).toContain('No claims were reviewed: no reviewer run finished (claude CLI error: usage | limit reached). Run the check again to review them.');
+    const report = readFileSync(target, 'utf8');
+    expect(report).toContain('Fakename 2021');
+    expect(report).toContain('usage \\| limit reached');
+    expect(report).not.toContain('## Claims reviewed');
+  });
+
+  it('still reports the references when the claims cannot be read, without calling the file clean', async () => {
+    const { path, target, cfg } = file('paper.md', DRAFT);
+    const s = failing('You are reading part', async () => { throw new Error('no JSON'); });
+    const all: RegistryClient = { ...registry, searchCrossref: async (r) => [record(r.title, r.authors.split(' ')[0]!, Number(r.year), '10.1/x')] };
+    expect(await checkFile(path, cfg, { ...s, registry: all })).toContain('No claims were reviewed: they could not be read from the text (no JSON).');
+    const report = readFileSync(target, 'utf8');
+    expect(report).toContain('Nothing was flagged in the references. The claims were not checked.');
+    expect(report).not.toContain('Nothing was flagged.');
+  });
+
+  it('says when only part of the text had its claims read', async () => {
+    const { path, target, cfg } = file('paper.md', 'Filler sentence for a long draft. '.repeat(40).concat('\n\n').repeat(30) + DRAFT);
+    let n = 0;
+    const s = services(), ask = s.asker.ask;
+    s.asker.ask = (o) => (o.prompt.startsWith('You are reading part') && !n++ ? Promise.reject(new Error('timed out')) : ask(o));
+    const summary = await checkFile(path, cfg, s);
+    expect(n).toBeGreaterThan(1);
+    expect(summary).toMatch(/claims? reviewed: \d+ to look at\. Claims from 1 of \d+ parts of the text could not be read \(timed out\)/);
+    expect(readFileSync(target, 'utf8')).toContain('## Claims reviewed');
+  });
+
+  it('stops waiting for reviewers in time to save the references', async () => {
+    const { path, cfg } = file('paper.md', DRAFT);
+    vi.useFakeTimers();
+    try {
+      const done = checkFile(path, cfg, failing('You are reviewer', () => new Promise<never>(() => {})));
+      await vi.advanceTimersByTimeAsync(569_000);
+      const settled = await Promise.race([done, Promise.resolve().then(() => 'still waiting')]);
+      expect(settled).toContain('no reviewer run finished (out of time)');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so when it read no references', async () => {

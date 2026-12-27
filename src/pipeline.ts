@@ -29,6 +29,8 @@ export interface Deps {
     refsOnly: boolean;
     /** When to stop looking references up (epoch ms). What is left counts as unchecked. */
     lookupsUntil: number;
+    /** When to stop waiting for claims and reviewers (epoch ms), so there is time left to save the report. */
+    reviewsUntil: number;
   };
 }
 
@@ -40,9 +42,26 @@ export interface AnswerResult {
   score: DocumentScore;
   arts: Record<string, SlimArticle>;
   refs: DocRef[];
+  /** Files only: why some or all claims are missing from the score. The references are still complete. */
+  claimsGap?: string;
 }
 
 const BATCH = 20;
+
+/** The task's result, or an "out of time" error once `until` (epoch ms) has passed. */
+async function before<T>(until: number, task: () => Promise<T>): Promise<T> {
+  const left = until - Date.now();
+  if (left <= 0) throw new Error('out of time');
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([task(), new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('out of time')), left); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const isFailed = (x: PromiseSettledResult<unknown>): x is PromiseRejectedResult => x.status === 'rejected';
+const why = (x: PromiseRejectedResult) => (x.reason instanceof Error ? x.reason.message : String(x.reason)).replace(/\s+/g, ' ').trim().slice(0, 160);
 
 /** Every reference in a file. Long lists are read in parts, so no single reply gets cut off. */
 async function fileRefs(text: string, body: string[], refsOnly: boolean, asker: Asker): Promise<DocRef[]> {
@@ -75,14 +94,26 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
   });
   const hasRefs = split.hasRefs || refs.length > 0;
 
+  // For a file, trouble with the claims must not lose the reference results: note it and carry on.
+  let claimsGap = '';
+  const inTime = <T>(task: () => Promise<T>) => (file ? before(file.reviewsUntil, task) : task());
+
   // 2. Claims, per chunk (chat answers are usually one chunk).
   const perChunk = Math.max(3, Math.ceil(d.maxClaims / Math.max(1, split.chunks.length)));
-  const claimLists = await Promise.all((file?.refsOnly ? [] : split.chunks).map((chunk, ci) => d.asker.ask({
+  const claimParts = await Promise.allSettled((file?.refsOnly ? [] : split.chunks).map((chunk, ci) => inTime(() => d.asker.ask({
     prompt: claimsPrompt(docName, chunk, ci, split.chunks.length, perChunk, refs, hasRefs),
     schema: CLAIMS_SCHEMA as unknown as Record<string, unknown>,
     parse: (o) => normaliseClaims(o, refs),
-  })));
-  const claims: DocClaim[] = claimLists.flat().slice(0, d.maxClaims).map((c, i) => ({ ...c, id: 'd' + (i + 1) }));
+  }))));
+  const unread = claimParts.filter(isFailed);
+  if (unread.length) {
+    if (!file) throw unread[0]!.reason;
+    claimsGap = unread.length === claimParts.length
+      ? `No claims were reviewed: they could not be read from the text (${why(unread[0]!)}). Run the check again to review them.`
+      : `Claims from ${unread.length} of ${claimParts.length} parts of the text could not be read (${why(unread[0]!)}). Run the check again to include them.`;
+  }
+  const claimLists = claimParts.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : []));
+  let claims: DocClaim[] = claimLists.flat().slice(0, d.maxClaims).map((c, i) => ({ ...c, id: 'd' + (i + 1) }));
 
   // 3. PubMed check of every cited reference that PubMed could hold.
   const used = new Set(claims.flatMap((c) => c.refs || []));
@@ -103,16 +134,21 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
   const runs: DocRun[] = [];
   const results = await Promise.allSettled(
     Array.from({ length: d.runs }, async (_, r) => {
-      const verdicts = (await Promise.all(groups.map((g) => d.asker.ask({
+      const verdicts = (await inTime(() => Promise.all(groups.map((g) => d.asker.ask({
         prompt: reviewPrompt(refs, checks, g, r + 1, d.runs, randomUUID().slice(0, 8), arts, abstracts),
         schema: REVIEW_SCHEMA as unknown as Record<string, unknown>,
         parse: (o) => normaliseVerdicts(o, g),
-      })))).flat();
+      }))))).flat();
       return { i: r + 1, model: 'trust-gate', verdicts };
     }),
   );
   results.forEach((x) => { if (x.status === 'fulfilled' && x.value.verdicts.length) runs.push(x.value); });
-  if (claims.length && !runs.length) throw new Error('No review run finished.');
+  if (claims.length && !runs.length) {
+    if (!file) throw new Error('No review run finished.');
+    const failed = results.find(isFailed);
+    claimsGap = `No claims were reviewed: no reviewer run finished${failed ? ` (${why(failed)})` : ''}. Run the check again to review them.`;
+    claims = []; // a score without a single review would only be the starting guess
+  }
 
   const analysis: DocumentAnalysis = {
     id: randomUUID(),
@@ -129,5 +165,5 @@ export async function analyseAnswer(text: string, d: Deps): Promise<AnswerResult
     runs,
     checks: [{ method: DOC_METHOD, source: 'pubmed+doi-registries', checkedAt: new Date().toISOString(), checks }],
   };
-  return { analysis, score: scoreDocument(analysis), arts, refs };
+  return { analysis, score: scoreDocument(analysis), arts, refs, ...(claimsGap ? { claimsGap } : {}) };
 }

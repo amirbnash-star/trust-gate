@@ -96,7 +96,7 @@ export function createCliAsker(model: string, bin = 'claude', timeoutMs = 150_00
           usage.outputTokens += res.usage?.output_tokens ?? 0;
           resolve(o.parse(res.structured_output ?? parseJsonText(String(res.result ?? ''))));
         } catch (e) {
-          reject(e instanceof Error && code === 0 ? e : new Error(`claude CLI exited ${code}: ${(err || out).slice(0, 160)}`));
+          reject(e instanceof Error && (code === 0 || e.message.startsWith('claude CLI error: ')) ? e : new Error(`claude CLI exited ${code}: ${(err || out).slice(0, 160)}`));
         }
       });
       child.stdin.end(o.prompt);

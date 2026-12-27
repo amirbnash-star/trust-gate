@@ -38620,11 +38620,11 @@ var CITE_LABEL = {
 };
 var LOW_CITES = ["not_found", "broken", "miscited"];
 function lowReasons(c) {
-  const why = [];
-  if (c.tier === "contested") why.push("reviewers contradicted it");
-  else if (c.tier === "thin") why.push("evidence is thin (lower bound of the 90% band is under 0.35)");
-  if (LOW_CITES.includes(c.cite)) why.push(CITE_LABEL[c.cite].toLowerCase());
-  return why;
+  const why2 = [];
+  if (c.tier === "contested") why2.push("reviewers contradicted it");
+  else if (c.tier === "thin") why2.push("evidence is thin (lower bound of the 90% band is under 0.35)");
+  if (LOW_CITES.includes(c.cite)) why2.push(CITE_LABEL[c.cite].toLowerCase());
+  return why2;
 }
 var isLow = (c) => lowReasons(c).length > 0;
 function summarise(score) {
@@ -39275,9 +39275,9 @@ async function recheckNotFound(refs, checks, reg, budgetMs = 45e3, all = false) 
   const out = { ...checks }, abstracts = {};
   const due = (c) => c?.status === "not_found" || all && (c?.status === "not_checked" || c?.status === "verified" && c.match === "close");
   await mapLimit(refs.filter((r) => due(checks[r.id])), 3, async (r) => {
-    const before = checks[r.id], res = await lookUp(r, reg, deadline);
-    if (before.status === "verified" && !(res.check.status === "verified" && res.check.match === "exact")) return;
-    if (before.status === "not_checked" && res.check.status === "not_found" && r.type !== "preprint") {
+    const before2 = checks[r.id], res = await lookUp(r, reg, deadline);
+    if (before2.status === "verified" && !(res.check.status === "verified" && res.check.match === "exact")) return;
+    if (before2.status === "not_checked" && res.check.status === "not_found" && r.type !== "preprint") {
       out[r.id] = { status: "not_checked", reason: NOT_LISTED };
       return;
     }
@@ -39290,6 +39290,20 @@ async function recheckNotFound(refs, checks, reg, budgetMs = 45e3, all = false) 
 // src/pipeline.ts
 var MAX_FILE_REFS = 150;
 var BATCH = 20;
+async function before(until, task) {
+  const left = until - Date.now();
+  if (left <= 0) throw new Error("out of time");
+  let timer;
+  try {
+    return await Promise.race([task(), new Promise((_, rej) => {
+      timer = setTimeout(() => rej(new Error("out of time")), left);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+var isFailed = (x) => x.status === "rejected";
+var why = (x) => (x.reason instanceof Error ? x.reason.message : String(x.reason)).replace(/\s+/g, " ").trim().slice(0, 160);
 async function fileRefs(text, body, refsOnly, asker) {
   const list2 = refsOnly ? text : referenceList(text);
   const prompts = list2 ? splitReferences(list2).map(refsPrompt) : body.map(inlineRefsPrompt);
@@ -39314,13 +39328,21 @@ async function analyseAnswer(text, d) {
     parse: normaliseRefs
   });
   const hasRefs = split.hasRefs || refs.length > 0;
+  let claimsGap = "";
+  const inTime = (task) => file2 ? before(file2.reviewsUntil, task) : task();
   const perChunk = Math.max(3, Math.ceil(d.maxClaims / Math.max(1, split.chunks.length)));
-  const claimLists = await Promise.all((file2?.refsOnly ? [] : split.chunks).map((chunk, ci) => d.asker.ask({
+  const claimParts = await Promise.allSettled((file2?.refsOnly ? [] : split.chunks).map((chunk, ci) => inTime(() => d.asker.ask({
     prompt: claimsPrompt(docName, chunk, ci, split.chunks.length, perChunk, refs, hasRefs),
     schema: CLAIMS_SCHEMA,
     parse: (o) => normaliseClaims(o, refs)
-  })));
-  const claims = claimLists.flat().slice(0, d.maxClaims).map((c, i) => ({ ...c, id: "d" + (i + 1) }));
+  }))));
+  const unread = claimParts.filter(isFailed);
+  if (unread.length) {
+    if (!file2) throw unread[0].reason;
+    claimsGap = unread.length === claimParts.length ? `No claims were reviewed: they could not be read from the text (${why(unread[0])}). Run the check again to review them.` : `Claims from ${unread.length} of ${claimParts.length} parts of the text could not be read (${why(unread[0])}). Run the check again to include them.`;
+  }
+  const claimLists = claimParts.flatMap((x) => x.status === "fulfilled" ? [x.value] : []);
+  let claims = claimLists.flat().slice(0, d.maxClaims).map((c, i) => ({ ...c, id: "d" + (i + 1) }));
   const used = new Set(claims.flatMap((c) => c.refs || []));
   const srcs = {};
   refs.forEach((r) => {
@@ -39333,18 +39355,23 @@ async function analyseAnswer(text, d) {
   const runs = [];
   const results = await Promise.allSettled(
     Array.from({ length: d.runs }, async (_, r) => {
-      const verdicts = (await Promise.all(groups.map((g) => d.asker.ask({
+      const verdicts = (await inTime(() => Promise.all(groups.map((g) => d.asker.ask({
         prompt: reviewPrompt(refs, checks, g, r + 1, d.runs, randomUUID().slice(0, 8), arts, abstracts),
         schema: REVIEW_SCHEMA,
         parse: (o) => normaliseVerdicts(o, g)
-      })))).flat();
+      }))))).flat();
       return { i: r + 1, model: "trust-gate", verdicts };
     })
   );
   results.forEach((x) => {
     if (x.status === "fulfilled" && x.value.verdicts.length) runs.push(x.value);
   });
-  if (claims.length && !runs.length) throw new Error("No review run finished.");
+  if (claims.length && !runs.length) {
+    if (!file2) throw new Error("No review run finished.");
+    const failed = results.find(isFailed);
+    claimsGap = `No claims were reviewed: no reviewer run finished${failed ? ` (${why(failed)})` : ""}. Run the check again to review them.`;
+    claims = [];
+  }
   const analysis = {
     id: randomUUID(),
     kind: "document",
@@ -39366,7 +39393,7 @@ async function analyseAnswer(text, d) {
     runs,
     checks: [{ method: DOC_METHOD, source: "pubmed+doi-registries", checkedAt: (/* @__PURE__ */ new Date()).toISOString(), checks }]
   };
-  return { analysis, score: scoreDocument(analysis), arts, refs };
+  return { analysis, score: scoreDocument(analysis), arts, refs, ...claimsGap ? { claimsGap } : {} };
 }
 
 // src/check.ts
@@ -39374,6 +39401,8 @@ var READABLE = [".md", ".markdown", ".txt", ".bib", ".tex"];
 var MAX_BYTES = 2e6;
 var MIN_CLAIMS = 30;
 var LOOKUP_MS = 4e5;
+var REVIEW_MS = 45e4;
+var NOTICES_END_MS = 5e5;
 var TITLE = "# Citation report: ";
 var NOTICE_MS = 9e4;
 function refStatus(r, c) {
@@ -39424,15 +39453,19 @@ function buildReport(name, res, runsWanted, notices = { byRef: {}, failed: 0 }, 
   const failed = rows.filter((x) => lookupFailed(x.c)).length;
   const flagged = rows.filter((x) => notices.byRef[x.r.id]);
   const label = { found: "Found", differs: "Different title", not_found: "Not found", unchecked: "Not listed" };
+  const reviewed = score.claims.length ? `${many(score.claims.length, "claim")} reviewed: ${bad.length} to look at.` : "";
+  const claimsLine = [reviewed, res.claimsGap].filter(Boolean).join(" ") || "No claims were reviewed.";
   const counts = [
     `${many(refs.length, "reference")}: ${of("found").length} found, ${of("not_found").length} not found, ${of("differs").length} found under a different title, ${of("unchecked").length} could not be checked.`,
     ...failed ? [`${many(failed, "lookup")} failed or ran out of time. Run the check again later to complete them.`] : [],
     `${flagged.length} retracted, withdrawn or under an expression of concern.` + (notices.failed ? ` ${many(notices.failed, "reference")} could not be checked for retractions; run the check again later.` : ""),
-    score.claims.length ? `${many(score.claims.length, "claim")} reviewed: ${bad.length} to look at.` : "No claims were reviewed."
+    claimsLine
   ];
-  const out = [TITLE + md(name), "", `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, "", ...counts.map((x) => "- " + x), ""];
+  const out = [TITLE + md(name), "", `Checked ${now.toISOString().slice(0, 10)} by [Trust Gate](https://github.com/amirbnash-star/trust-gate).`, "", ...counts.map((x) => "- " + (x === claimsLine ? md(x) : x)), ""];
   out.push("## Look at these first", "");
-  if (!of("not_found").length && !of("differs").length && !flagged.length && !bad.length) out.push("Nothing was flagged.", "");
+  if (!of("not_found").length && !of("differs").length && !flagged.length && !bad.length) {
+    out.push(!res.claimsGap ? "Nothing was flagged." : `Nothing was flagged in the references${score.claims.length ? " or the claims that were reviewed" : ""}. ${score.claims.length ? "Some claims" : "The claims"} were not checked.`, "");
+  }
   if (flagged.length) {
     out.push("**References that were retracted, withdrawn or given an expression of concern.** Read the notice. If you still cite the paper, say so in the text.", "");
     flagged.forEach(({ r }) => out.push(`- ${md(r.marker)} ${md(refName(r))}. ${noticeText(notices.byRef[r.id])}`));
@@ -39451,8 +39484,8 @@ function buildReport(name, res, runsWanted, notices = { byRef: {}, failed: 0 }, 
   if (bad.length) {
     out.push("**Claims to look at.**", "");
     bad.forEach((c) => {
-      const why = [LOW_CITES.includes(c.cite) ? CITE_LABEL[c.cite] : "", c.tier === "contested" ? `${c.against} of ${many(c.votes.length, "reviewer")} contradicted it` : ""].filter(Boolean).join("; ");
-      out.push(`- ${md(c.quote || c.statement)} (${why}${c.refs.length ? "; cites " + c.refs.map((x) => md(x.ref.marker || x.ref.id)).join(", ") : ""})`);
+      const why2 = [LOW_CITES.includes(c.cite) ? CITE_LABEL[c.cite] : "", c.tier === "contested" ? `${c.against} of ${many(c.votes.length, "reviewer")} contradicted it` : ""].filter(Boolean).join("; ");
+      out.push(`- ${md(c.quote || c.statement)} (${why2}${c.refs.length ? "; cites " + c.refs.map((x) => md(x.ref.marker || x.ref.id)).join(", ") : ""})`);
     });
     out.push("");
   }
@@ -39509,14 +39542,15 @@ async function checkFile(path4, cfg, s) {
   if (cfg.backend === "api" && !cfg.apiKey) throw new Error('"backend" is set to "api" but no ANTHROPIC_API_KEY was found. Set "backend" to "auto" to use your Claude Code login.');
   const target = join(dirname(full), name + ".citation-report.md");
   if (existsSync(target) && !readFileSync(target, "utf8").startsWith(TITLE)) throw new Error(`${target} exists and is not a Trust Gate report. Move it first.`);
+  const start = Date.now();
   const res = await analyseAnswer(text, {
     ...s,
     runs: cfg.runs,
     maxClaims: Math.max(MIN_CLAIMS, cfg.maxClaims),
-    file: { name, refsOnly: ext === ".bib", lookupsUntil: Date.now() + LOOKUP_MS }
+    file: { name, refsOnly: ext === ".bib", lookupsUntil: start + LOOKUP_MS, reviewsUntil: start + REVIEW_MS }
   });
   const checks = res.analysis.checks?.[0]?.checks ?? {};
-  const notices = await findNotices(res.refs, checks, s.registry);
+  const notices = await findNotices(res.refs, checks, s.registry, Math.min(NOTICE_MS, start + NOTICES_END_MS - Date.now()));
   const { report: report2, summary } = buildReport(name, res, cfg.runs, notices);
   writeFileSync(target, report2, { mode: 384 });
   return `${summary}
@@ -39621,7 +39655,7 @@ function createCliAsker(model, bin = "claude", timeoutMs = 15e4) {
           usage.outputTokens += res.usage?.output_tokens ?? 0;
           resolve3(o.parse(res.structured_output ?? parseJsonText(String(res.result ?? ""))));
         } catch (e) {
-          reject(e instanceof Error && code === 0 ? e : new Error(`claude CLI exited ${code}: ${(err || out).slice(0, 160)}`));
+          reject(e instanceof Error && (code === 0 || e.message.startsWith("claude CLI error: ")) ? e : new Error(`claude CLI exited ${code}: ${(err || out).slice(0, 160)}`));
         }
       });
       child.stdin.end(o.prompt);

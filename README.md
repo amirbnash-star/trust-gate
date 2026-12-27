@@ -54,7 +54,7 @@ Retractions, withdrawals and expressions of concern come from Crossref, which in
 | Word | `pandoc paper.docx -t plain -o paper.txt` |
 | PDF | `pdftotext paper.pdf paper.txt` |
 
-A long paper can take several minutes and about 15 model calls. Up to 150 references are checked per file. The draft's text goes to Claude and its references to the registries, as listed under [Limits](#limits); nothing from it is added to the decision log.
+A long paper can take several minutes and about 15 model calls. If the claim reviews fail or run out of time (a usage limit, for example), the reference results are still saved, and the report says which part is missing. Up to 150 references are checked per file. The draft's text goes to Claude and its references to the registries, as listed under [Limits](#limits); nothing from it is added to the decision log.
 
 ## What it costs
 
